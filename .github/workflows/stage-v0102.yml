@@ -1,0 +1,110 @@
+name: Stage signed MeBot 0.10.2
+on:
+  push:
+    branches: [release/stage-v0.10.2]
+    paths: [.github/workflows/stage-v0102.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mebot-stage-0.10.2
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'EmmanuelMmanda/MeBot' && github.ref == 'refs/heads/release/stage-v0.10.2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SOURCE: 8a039f54a61a8a697688e660278eb53546bd6809
+      SOURCE_RUN: '47214400761'
+      CERT: c665c578ecf64f33541670d94f099ee435db1e55790395ff0339f2bdf231d007
+    steps:
+      # No project code is checked out or executed on this signing runner. The key is
+      # available only to the signing step; only the specified APK and public metadata leave.
+      - name: Pin successful exact-source unsigned build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for i in $(seq 1 85); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > build.json
+            jq -e --arg source "$SOURCE" '.head_sha==$source and .repository.full_name=="EmmanuelMmanda/MeBot" and .event=="workflow_dispatch" and .path==".github/workflows/android.yml"' build.json >/dev/null
+            if [[ "$(jq -r .status build.json)" == completed ]]; then break; fi
+            sleep 20
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' build.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" > artifacts.json
+          id="$(jq -er --arg name "MeBot-unsigned-$SOURCE" '[.artifacts[]|select(.name==$name and (.expired|not))]|if length==1 then .[0].id else error("unique exact-source artifact required") end' artifacts.json)"
+          digest="$(jq -er --argjson id "$id" '.artifacts[]|select(.id==$id)|.digest|select(test("^sha256:[0-9a-f]{64}$"))' artifacts.json)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > ci.zip
+          printf '%s  ci.zip\n' "${digest#sha256:}" | sha256sum -c -
+          test "$(unzip -Z1 ci.zip)" = app-release-unsigned.apk
+          unzip -p ci.zip app-release-unsigned.apk > unsigned.apk
+      - name: Verify and sign the pinned release without exporting credentials
+        env:
+          STORE: ${{ secrets.MEBOT_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.MEBOT_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.MEBOT_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir signed
+          temp="$(mktemp -d)"
+          trap 'rm -f -- "$temp/store" "$temp/cert.der"; rmdir -- "$temp"' EXIT
+          printf %s "$STORE" | base64 -d > "$temp/store"
+          unset STORE
+          # Choose only the private entry matching the installed app's PUBLIC cert fingerprint.
+          match=""
+          while IFS= read -r alias; do
+            keytool -exportcert -alias "$alias" -keystore "$temp/store" -storepass:env STORE_PASS -file "$temp/cert.der" >/dev/null 2>&1
+            candidate="$(sha256sum "$temp/cert.der" | cut -d ' ' -f1)"
+            if [[ "$candidate" == "$CERT" ]]; then test -z "$match"; match="$alias"; fi
+          done < <(keytool -J-Duser.language=en -list -v -keystore "$temp/store" -storepass:env STORE_PASS | sed -n 's/^Alias name: //p')
+          if [[ -z "$match" ]]; then echo 'Configured signer does not match installed version 0.10.1. No APK signed or uploaded.'; exit 5; fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" sign --ks "$temp/store" --ks-key-alias "$match" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --v2-signing-enabled true --v3-signing-enabled true --out signed/mebot-0.10.2.apk unsigned.apk
+      - name: Certify package identity, alignment and updater metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/signed"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk=mebot-0.10.2.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signer.txt"
+          grep -Fqx "Signer #1 certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/signer.txt"
+          grep -Fqx "Number of signers: 1" "$RUNNER_TEMP/signer.txt"
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/signer.txt"
+          grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$RUNNER_TEMP/signer.txt"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='mebot.nguli.com' versionCode='29' versionName='0.10.2'" "$RUNNER_TEMP/badging.txt"
+          grep -Fqx "sdkVersion:'26'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt" || exit 7
+          python - <<'PY'
+          import hashlib,json,os,zipfile
+          from pathlib import Path
+          apk=Path('mebot-0.10.2.apk')
+          def app_entries(p):
+              with zipfile.ZipFile(p) as z:
+                  return {n:hashlib.sha256(z.read(n)).digest() for n in z.namelist() if not (n.startswith('META-INF/') and n.upper().endswith(('.SF','.RSA','.DSA','.EC','/MANIFEST.MF')))}
+          assert app_entries(apk)==app_entries(Path(os.environ['RUNNER_TEMP'])/'unsigned.apk')
+          size=apk.stat().st_size
+          assert 0<size<=100*1024*1024
+          data={'applicationId':'mebot.nguli.com','version':'0.10.2','versionCode':29,'minimumSdk':26,'signerCertificateSha256':os.environ['CERT'],'sourceCommit':os.environ['SOURCE'],'assets':[{'name':apk.name,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'bytes':size}]}
+          Path('release-metadata.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
+          PY
+          sha256sum "$apk" release-metadata.json > SHA256SUMS.txt
+      - name: Keep release files for independent upgrade verification before publication
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mebot-0.10.2-signed-verification
+          path: |
+            ${{ runner.temp }}/signed/mebot-0.10.2.apk
+            ${{ runner.temp }}/signed/release-metadata.json
+            ${{ runner.temp }}/signed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
