@@ -1,0 +1,98 @@
+name: Verify MeBot 0.10.1 in-place upgrade
+on:
+  push:
+    branches: [verify/android-upgrade-v0.10.2]
+    paths: [.github/workflows/verify-upgrade-v0102.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'EmmanuelMmanda/MeBot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Acquire only the pinned verified signing run's output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/upgrade"
+          cd "$RUNNER_TEMP/upgrade"
+          run=47214720011
+          repo=EmmanuelMmanda/MeBot
+          for i in $(seq 1 100); do
+            gh api "repos/$repo/actions/runs/$run" > job.json
+            jq -e '.repository.full_name=="EmmanuelMmanda/MeBot" and .head_sha=="4b0952c85ed95c4b7acf1fb61dfb6783a89dec46" and .path==".github/workflows/stage-v0102.yml" and .head_branch=="release/stage-v0.10.2"' job.json >/dev/null
+            if [[ $(jq -r .status job.json) == completed ]]; then break; fi
+            sleep 20
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' job.json >/dev/null
+          gh api "repos/$repo/actions/runs/$run/artifacts" > artifacts.json
+          jq -e '[.artifacts[]|select(.name=="mebot-0.10.2-signed-verification" and (.expired|not))]|length==1' artifacts.json >/dev/null
+          id=$(jq -r '.artifacts[]|select(.name=="mebot-0.10.2-signed-verification")|.id' artifacts.json)
+          digest=$(jq -r '.artifacts[]|select(.name=="mebot-0.10.2-signed-verification")|.digest' artifacts.json)
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh api "repos/$repo/actions/artifacts/$id/zip" > artifact.zip
+          echo "${digest#sha256:}  artifact.zip" | sha256sum -c -
+          for name in mebot-0.10.2.apk release-metadata.json SHA256SUMS.txt; do
+            test "$(unzip -Z1 artifact.zip | grep -Fxc "$name")" = 1
+            unzip -p artifact.zip "$name" > "$name"
+          done
+          jq -e '.sourceCommit=="8a039f54a61a8a697688e660278eb53546bd6809" and .applicationId=="mebot.nguli.com" and .versionCode==29 and .version=="0.10.2" and .signerCertificateSha256=="c665c578ecf64f33541670d94f099ee435db1e55790395ff0339f2bdf231d007" and (.assets|length)==1 and .assets[0].name=="mebot-0.10.2.apk" and (.assets[0].sha256|test("^[a-f0-9]{64}$"))' release-metadata.json >/dev/null
+          echo "$(jq -r '.assets[0].sha256' release-metadata.json)  mebot-0.10.2.apk" | sha256sum -c -
+          gh release download v0.10.1 -R "$repo" --pattern mebot-0.10.1.apk
+          echo "38c011bb6c84110af4539341a89ba4a623914a70a91b5db3a2a66fd0c5c72861  mebot-0.10.1.apk" | sha256sum -c -
+          for apk in mebot-0.10.1.apk mebot-0.10.2.apk; do "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > cert; grep -Fqx 'Signer #1 certificate SHA-256 digest: c665c578ecf64f33541670d94f099ee435db1e55790395ff0339f2bdf231d007' cert; done
+          echo "Verified Actions artifact $id ($digest)."
+      - name: Prepare official Android emulator image in isolated hosted runner
+        run: |
+          set -euo pipefail
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          printf 'no\n' | avdmanager create avd -n MeBotUpgradeOnly -k 'system-images;android-35;google_apis;x86_64' --device pixel_2
+      - name: Install 28, retain per-app setting, replace with 29, verify launch and identity
+        timeout-minutes: 43
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/upgrade"
+          serial=emulator-5576
+          pkg=mebot.nguli.com
+          emu="$ANDROID_HOME/emulator/emulator"
+          acc=on; "$emu" -accel-check >/dev/null 2>&1 || acc=off
+          "$emu" @MeBotUpgradeOnly -port 5576 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$acc" -cores 2 -memory 2048 > emulator.log 2>&1 &
+          pid=$!
+          d(){ adb -s "$serial" "$@"; }
+          trap 'd emu kill >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 540); do
+            kill -0 "$pid" || { tail -30 emulator.log; exit 2; }
+            if [[ "$(timeout 8s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(d shell getprop sys.boot_completed | tr -d '\r')" = 1
+          d shell input keyevent 82
+          install_app(){ local output; output="$(d install "$@")"; echo "$output"; grep -Fxq Success <<<"$(tr -d '\r' <<< "$output")"; }
+          state(){ d shell dumpsys package "$pkg" | tr -d '\r' > package.txt; code=$(sed -nE 's/^ *versionCode=([0-9]+).*/\1/p' package.txt | head -1); uid="$(d shell cmd package list packages -U "$pkg"|tr -d '\r'|sed -nE 's/^package:mebot\.nguli\.com uid:([0-9]+)$/\1/p')"; first=$(sed -nE 's/^ *firstInstallTime=(.+)/\1/p' package.txt | head -1); test -n "$uid"; test -n "$first"; }
+          launch(){
+            local comp
+            comp=$(d shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | tail -1)
+            [[ "$comp" == "$pkg/"* ]]
+            d shell am start -W -n "$comp" > launch.txt
+            grep -q 'Status: ok' launch.txt
+            sleep 5
+            d shell pidof "$pkg" >/dev/null
+          }
+          install_app mebot-0.10.1.apk
+          state; test "$code" = 28; olduid="$uid"; oldfirst="$first"
+          launch
+          d shell cmd locale set-app-locales "$pkg" --user 0 --locales sw-TZ
+          before="$(d shell cmd locale get-app-locales "$pkg" --user 0|tr -d '\r')"
+          grep -Fq sw-TZ <<<"$before"
+          # No uninstall, reset, reinstall of old APK, or clearing app data.
+          install_app -r mebot-0.10.2.apk
+          state; test "$code" = 29; test "$uid" = "$olduid"; test "$first" = "$oldfirst"
+          after="$(d shell cmd locale get-app-locales "$pkg" --user 0|tr -d '\r')"
+          test "$after" = "$before"
+          launch
+          d logcat -d -b crash > crash.txt
+          if grep -Fq "Process: $pkg," crash.txt; then echo "MeBot crashed"; exit 3; fi
+          printf 'Same-signature in-place update on isolated Android 35 verified: 28 → 29. UID %s; first install %s; retained OS per-app locale sw-TZ; both versions launched. This does not certify every personal setting.\n' "$uid" "$first" | tee -a "$GITHUB_STEP_SUMMARY"
