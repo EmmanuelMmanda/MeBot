@@ -58,7 +58,13 @@ jobs:
           done
           test -n "$cmdline" || { echo 'Android SDK command-line tools missing on the hosted runner'; exit 2; }
           "$cmdline/sdkmanager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
-          "$cmdline/avdmanager" create avd -n MeBotUpgradeOnly -k 'system-images;android-35;google_apis;x86_64' --device pixel_2 <<<'no'
+          # Keep SDK manager and emulator on the same writable AVD home.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mebot-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$cmdline/avdmanager" create avd -n MeBotUpgradeOnly -p "$ANDROID_AVD_HOME/MeBotUpgradeOnly.avd" -k 'system-images;android-35;google_apis;x86_64' --device pixel_2 <<<'no'
+          test -f "$ANDROID_AVD_HOME/MeBotUpgradeOnly.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq MeBotUpgradeOnly
       - name: Install 28, retain per-app setting, replace with 29, verify launch and identity
         timeout-minutes: 43
         run: |
