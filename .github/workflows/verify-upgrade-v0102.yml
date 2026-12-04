@@ -73,8 +73,15 @@ jobs:
           serial=emulator-5576
           pkg=mebot.nguli.com
           emu="$ANDROID_HOME/emulator/emulator"
-          acc=on; "$emu" -accel-check >/dev/null 2>&1 || acc=off
-          "$emu" @MeBotUpgradeOnly -port 5576 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$acc" -cores 2 -memory 2048 > emulator.log 2>&1 &
+          if [[ -c /dev/kvm ]]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          acc=on
+          if ! "$emu" -accel-check; then
+            acc=off
+            export ANDROID_I_WANT_MY_TCG=yes
+          fi
+          "$emu" @MeBotUpgradeOnly -port 5576 -no-window -no-metrics -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$acc" -cores 2 -memory 2048 > emulator.log 2>&1 &
           pid=$!
           d(){ adb -s "$serial" "$@"; }
           trap 'd emu kill >/dev/null 2>&1 || true' EXIT
