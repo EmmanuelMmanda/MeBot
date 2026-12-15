@@ -18,13 +18,13 @@
     <string name="workspace_delete_body">Ujumbe na maandishi yaliyoambatishwa yataondolewa kwenye programu hii.</string>
     <string name="workspace_choose_context">Anza na sehemu</string>
     <string name="workspace_context_help">Taarifa ulizohifadhi katika Kukuhusu hutumika katika mazungumzo yote. Chagua moduli kuongeza tu maelezo uliyoidhinisha kwa moduli hiyo.</string>
-    <string name="workspace_manage_context">Unavyopenda</string>
+    <string name="workspace_manage_context">Mapendeleo yako</string>
     <string name="workspace_attachment_help">Maandishi haya hujumuishwa unapotuma ujumbe katika mazungumzo haya. Yaondoe kwenye sehemu ya kuandika ili yasijumuishwe kwenye ujumbe unaofuata.</string>
     <string name="workspace_start_title">Ungependa kujua nini?</string>
-    <string name="workspace_item_start_title">Chunguza taarifa hii</string>
+    <string name="workspace_item_start_title">Uliza MeBot</string>
     <string name="workspace_item_draft_title">Kuhusu taarifa hii</string>
     <string name="workspace_item_draft_help">Kagua au hariri swali kabla ya kulituma.</string>
-    <string name="workspace_item_scope">Mazungumzo haya yanahusu taarifa uliyochagua.</string>
+    <string name="workspace_item_scope">Swali lako linahusu taarifa iliyo hapo juu.</string>
     <string name="workspace_confirmed_about_you_available">Dokezo lako la Kukuhusu lililothibitishwa linaweza kutumika inapofaa.</string>
     <string name="workspace_topic_scope">Mazungumzo haya yanazingatia mada hii.</string>
     <string name="workspace_story_suggestions">Maswali kutoka kwenye taarifa zako</string>

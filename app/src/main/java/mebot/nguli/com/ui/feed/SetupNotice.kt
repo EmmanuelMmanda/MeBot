@@ -43,6 +43,8 @@ internal fun SetupNotice(state: FeedState, connected: Boolean, page: String,
         nowMillis = LocalFeedClock.current,
         voiceSetupNeeded = host.voiceSetupNeeded,
     ) ?: return
+    // In Ask, the model picker already opens this same connection flow.
+    if (page == "mebot" && tip.action == Setup099TipAction.CONNECT_CHATGPT) return
     Setup099TipCard(tip, onAction = { action ->
         when (action) {
             Setup099TipAction.CONNECT_CHATGPT -> onConnect()

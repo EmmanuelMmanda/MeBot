@@ -48,8 +48,8 @@ android {
     // Compact, separately installed preview: release runtime dependencies, test identity only.
     buildTypes.create("preview") {
         initWith(buildTypes.getByName("release"))
-        applicationIdSuffix = ".debug"
-        versionNameSuffix = "-preview"
+        applicationIdSuffix = ".portfolioqa"
+        versionNameSuffix = "-portfolio-qa.2"
         isDebuggable = false
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
@@ -60,6 +60,13 @@ android {
     bundle { language { enableSplit = false } }
     testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+}
+
+// Keep preview upgrades independent from the regular package and its release numbering.
+androidComponents {
+    onVariants(selector().withBuildType("preview")) { preview ->
+        preview.outputs.forEach { it.versionCode.set(30) }
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

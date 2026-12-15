@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,13 +87,7 @@ fun ConnectionScreen(
     var replacingKey by rememberSaveable { mutableStateOf(false) }
     var connectionRequested by rememberSaveable { mutableStateOf(false) }
     var changedConnection by rememberSaveable { mutableStateOf(false) }
-    // Secret drafts are intentionally absent from saved instance state and navigation state.
-    var key by remember { mutableStateOf("") }
-    var apiMode by rememberSaveable { mutableStateOf(state.connection.mode.takeIf { it == "service" } ?: "direct") }
-    var apiModel by rememberSaveable { mutableStateOf(if (state.connection.mode == "chatgpt") AiConnection().model else state.connection.model) }
-    var serviceUrl by rememberSaveable { mutableStateOf(state.connection.serviceUrl) }
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    var localError by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Credential drafts are owned only by ProviderConnectionCard, never this route.
     // Keep one draft per account as it moves between the main card and Accounts.
     // A visible selection must remain the selection checked after rotation.
     val selectedModels = rememberSaveable(saver = AccountModelSelectionsSaver) { mutableStateMapOf<String, String>() }
@@ -100,7 +95,7 @@ fun ConnectionScreen(
         ?: account.models.find { account.id == state.connection.accountId && it.slug == state.connection.model }?.slug
         ?: account.models.firstOrNull()?.slug.orEmpty()
     fun useAccount(account: ChatGptAccount) {
-        key = ""
+        showApi = false
         connectionRequested = true
         val model = selectedModel(account)
         if (model.isBlank()) onChatGptAccount(account.id) else onChatGptAccountModel(account.id, model)
@@ -122,11 +117,10 @@ fun ConnectionScreen(
             val verifiedAccount = active?.takeIf { it.id == state.connection.accountId && it.connected }
             val verifiedModel = state.connection.mode == "chatgpt" && state.connection.accountId.isNotBlank() &&
                 verifiedAccount?.models?.any { it.slug == state.connection.model } == true
-            key = ""
+            showApi = false
             replacingKey = false
             connectionRequested = false
             changedConnection = true
-            showApi = false
             // The verified, configured model is the success boundary. No entitlement or billing claim
             // is inferred here; persistence and one-time routing are the host's responsibility.
             if (firstRunSetupActive && verifiedModel) onFirstChatGptConnectionConfirmed(state.connection.accountId)
@@ -134,7 +128,10 @@ fun ConnectionScreen(
     }
 
     ScreenContainer(Modifier.testTag("connection-screen")) {
-        ScreenTitle(stringResource(R.string.feed_connection), stringResource(R.string.connection_subtitle_092))
+        // A saved account can require retry. Keep the management title without implying a live connection.
+        val managingConnection = ui.connected || ui.chatGpt.accounts.isNotEmpty()
+        ScreenTitle(stringResource(if (managingConnection) R.string.feed_connection else R.string.feed_connect),
+            if (managingConnection) "" else stringResource(R.string.connection_subtitle_092))
 
         if (planBusy) {
             AppCard() {
@@ -148,8 +145,13 @@ fun ConnectionScreen(
             AppCard() {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ChatGptMark(Modifier.size(28.dp))
-                    Text(stringResource(R.string.feed_connected), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.chatgpt_connect_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(stringResource(R.string.feed_connected), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(active.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 ChatGptModelPicker(active.models, state.connection.model, !ui.connecting) {
                     connectionRequested = true
@@ -157,7 +159,7 @@ fun ConnectionScreen(
                 }
                 ChatGptPlanBadge()
                 Button(onClick = { onDone(changedConnection) }, enabled = !ui.connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-continue"), shape = RoundedCornerShape(16.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-continue"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(if (changedConnection) R.string.feed_refresh_mine else R.string.feed_back_feed))
                 }
             }
@@ -172,7 +174,7 @@ fun ConnectionScreen(
                 Text(stringResource(R.string.connection_existing_provider_body_099), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { onDone(changedConnection) }, enabled = !ui.connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-continue"), shape = RoundedCornerShape(16.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-continue"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(if (changedConnection) R.string.feed_refresh_mine else R.string.feed_back_feed))
                 }
                 TextButton(onClick = { showApi = true }, enabled = !ui.connecting,
@@ -192,7 +194,7 @@ fun ConnectionScreen(
                 if (ready.models.isNotEmpty()) ChatGptModelPicker(ready.models, selectedModel(ready), !ui.connecting,
                     tag = "chatgpt-ready-model") { selectedModels[ready.id] = it }
                 Button(onClick = { useAccount(ready) }, enabled = !ui.connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("chatgpt-retry-account"), shape = RoundedCornerShape(16.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("chatgpt-retry-account"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.edition_check_connection))
                 }
             }
@@ -204,21 +206,19 @@ fun ConnectionScreen(
                 Text(stringResource(R.string.connection_existing_provider_body_099), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { showApi = true }, enabled = !ui.connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-reconnect-provider-099"), shape = RoundedCornerShape(16.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-reconnect-provider-099"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.connection_reconnect_provider_099))
                 }
             }
         } else {
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { ChatGptMark(Modifier.size(28.dp)) }
-                    }
+                    ChatGptMark(Modifier.size(24.dp))
                     Text(stringResource(R.string.chatgpt_connect_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 }
                 Text(stringResource(R.string.chatgpt_connect_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ChatGptSignInButton(enabled = !ui.connecting, onClick = {
-                    key = ""
+                    showApi = false
                     connectionRequested = true
                     onChatGptSignIn(returningAccount)
                 })
@@ -254,7 +254,7 @@ fun ConnectionScreen(
 
         if (ui.chatGpt.accounts.isNotEmpty()) {
             TextButton(onClick = { showAccounts = !showAccounts }, enabled = !ui.connecting,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("chatgpt-accounts"), shape = RoundedCornerShape(20.dp)) {
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("chatgpt-accounts"), shape = MaterialTheme.shapes.medium) {
                 Icon(Icons.Outlined.PersonOutline, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.connection_accounts_092), modifier = Modifier.weight(1f))
@@ -285,7 +285,7 @@ fun ConnectionScreen(
                         onSignOut = { onChatGptSignOut(account.id) }, onRemove = { removingAccount = account.id })
                 }
                 OutlinedButton(onClick = { connectionRequested = true; onChatGptSignIn(null) }, enabled = !ui.connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chatgpt-add-account"), shape = RoundedCornerShape(16.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chatgpt-add-account"), shape = MaterialTheme.shapes.medium) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.chatgpt_add_account))
                 }
@@ -295,15 +295,23 @@ fun ConnectionScreen(
             }
         }
 
-        FilledTonalButton(onClick = { showApi = !showApi; if (!showApi) key = "" }, enabled = !ui.connecting,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("connection-api-alternative"), shape = RoundedCornerShape(20.dp)) {
-            Icon(Icons.Outlined.Key, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.connection_providers_092), modifier = Modifier.weight(1f))
+        TextButton(onClick = { showApi = !showApi }, enabled = !ui.connecting,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("connection-api-alternative"), shape = MaterialTheme.shapes.medium) {
+            Icon(Icons.Outlined.Tune, null, Modifier.size(21.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.connection_providers_092), style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.provider_choices_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.width(6.dp))
             Icon(if (showApi) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (showApi) {
-            if (state.connection.mode != "chatgpt") AppCard(modifier = Modifier.testTag("chatgpt-alternative-primary-099")) {
+            if (state.connection.mode != "chatgpt" && (!chatGptPrimaryForNewUser || usingApi)) AppCard(modifier = Modifier.testTag("chatgpt-alternative-primary-099")) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ChatGptMark(Modifier.size(24.dp))
                     Text(stringResource(R.string.chatgpt_connect_title), style = MaterialTheme.typography.titleMedium)
@@ -311,7 +319,7 @@ fun ConnectionScreen(
                 Text(stringResource(R.string.chatgpt_connect_body), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ChatGptSignInButton(enabled = !ui.connecting, onClick = {
-                    key = ""
+                    showApi = false
                     connectionRequested = true
                     onChatGptSignIn(returningAccount)
                 }, tag = "chatgpt-sign-in-alternative-099")
@@ -323,13 +331,9 @@ fun ConnectionScreen(
                         Text(stringResource(R.string.chatgpt_api_active), style = MaterialTheme.typography.titleMedium)
                     }
                     Text(state.connection.mode.replaceFirstChar { it.uppercase() } + " · " + state.connection.model, style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { onDone(changedConnection) }, enabled = !ui.connecting,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("connection-continue"), shape = RoundedCornerShape(16.dp)) {
-                        Text(stringResource(if (changedConnection) R.string.feed_refresh_mine else R.string.feed_back_feed))
-                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { replacingKey = true }, enabled = !ui.connecting) { Text(stringResource(R.string.feed_change_key)) }
-                        TextButton(onClick = { key = ""; onDisconnect() }, enabled = !ui.connecting) { Text(stringResource(R.string.feed_disconnect)) }
+                        TextButton(onClick = { onDisconnect() }, enabled = !ui.connecting) { Text(stringResource(R.string.feed_disconnect)) }
                     }
                 }
                 ui.error?.let { FeedStatus(it) }
@@ -364,11 +368,11 @@ fun ConnectionScreen(
 private fun ChatGptSignInButton(enabled: Boolean, onClick: () -> Unit, tag: String = "chatgpt-sign-in") {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     Button(onClick = onClick, enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = if (dark) Color.White else Color.Black, contentColor = if (dark) Color.Black else Color.White),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag), shape = RoundedCornerShape(16.dp)) {
-        Icon(painterResource(R.drawable.ic_chatgpt), null, Modifier.size(24.dp))
+        colors = ButtonDefaults.buttonColors(containerColor = if (dark) Color.White else Color(0xFF191D29), contentColor = if (dark) Color.Black else Color.White),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag), shape = MaterialTheme.shapes.medium) {
+        Text(stringResource(R.string.chatgpt_continue), modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.chatgpt_continue))
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
     }
 }
 

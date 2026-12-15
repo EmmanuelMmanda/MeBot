@@ -302,7 +302,7 @@ fun itemTimestamp(item: FeedItem): String = when {
 fun feedDate(timezone: String): String {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.systemDefault())
-    return Instant.ofEpochMilli(LocalFeedClock.current).atZone(zone).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale))
+    return Instant.ofEpochMilli(LocalFeedClock.current).atZone(zone).format(DateTimeFormatter.ofPattern("EEE, d MMM", locale))
 }
 
 fun openSource(context: Context, value: String) = openInAppSource(context, value)
@@ -343,17 +343,21 @@ fun FeedSettingsRow(icon: ImageVector, title: String, subtitle: String = "", onC
     enabled: Boolean = true, testTag: String? = null) {
     val rowModifier = if (testTag == null) Modifier else Modifier.testTag(testTag)
     Surface(onClick = onClick, enabled = enabled, modifier = rowModifier,
-        color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(18.dp), horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(23.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        color = MaterialTheme.colorScheme.background) {
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(23.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

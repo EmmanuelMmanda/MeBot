@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
@@ -213,7 +214,9 @@ fun AiWorkspace(
         val nearBottom = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let {
             it >= listState.layoutInfo.totalItemsCount - 3
         } ?: true
-        if (changedThread || nearBottom) {
+        if (turns.isEmpty() && !ui.asking) {
+            listState.scrollToItem(0)
+        } else if (changedThread || nearBottom) {
             val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
             listState.scrollToItem(lastIndex)
         }
@@ -374,13 +377,14 @@ fun AiWorkspace(
             .padding(horizontal = MeBotTokens.ScreenPadding).testTag("ai-workspace")) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MeBotActivityBadge(if (ui.asking) ui.activities.lastOrNull { it.operation == "answer" } ?: mebot.nguli.com.feed.AiActivity("workspace-preparing", "workspace", "", "answer", "preparing") else null, Modifier.size(36.dp)); Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.workspace_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.workspace_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = { showHistory = true }, enabled = conversations.isNotEmpty() && !ui.asking && !ui.importWorking && !ui.suggestionWorking,
                     modifier = Modifier.testTag("workspace-history")) { Icon(Icons.Outlined.History, stringResource(R.string.workspace_history)) }
                 IconButton(onClick = { speech.stop(); onNew(null) }, enabled = !ui.asking && !ui.importWorking && !ui.suggestionWorking,
                     modifier = Modifier.testTag("workspace-new")) { Icon(Icons.Outlined.Add, stringResource(R.string.workspace_new)) }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 val stacked = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
                 val modelLabel = if (ui.connected) modelName else stringResource(R.string.feed_connect)
                 val scopeLabel = module?.let { moduleName(it) } ?: stringResource(R.string.workspace_general)
@@ -396,7 +400,12 @@ fun AiWorkspace(
                         { showScopes = true }, Modifier.widthIn(max = 160.dp))
                 }
             }
-            if (story != null) Text(story.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (story != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(story.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().testTag("workspace-messages"),
                 contentPadding = PaddingValues(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (turns.isEmpty() && !ui.asking && state != null && onDismissNotice != null) item(key = "setup") {
@@ -404,7 +413,7 @@ fun AiWorkspace(
                 }
                 if (turns.isEmpty()) item(key = "start") {
                     WorkspaceStart(
-                        ui.connected, onConnect, onContext, scopeKind != null, story != null,
+                        ui.connected, onContext, scopeKind != null, story != null,
                         hasConfirmedAboutYou, draft.isNotBlank(),
                         personalizationContextMissing = suggestionTarget?.kind == mebot.nguli.com.feed.SuggestionTargetKind097.GENERAL &&
                             !hasSuggestionContext,
@@ -468,7 +477,7 @@ fun AiWorkspace(
                 }
             }
 
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp),
+            Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 Column {
                     if (ui.conversationOpening) Text(stringResource(R.string.workspace_opening),
@@ -484,7 +493,7 @@ fun AiWorkspace(
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface,
                             focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                             unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent),
-                        shape = RoundedCornerShape(22.dp))
+                        shape = MaterialTheme.shapes.large)
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { documents.importAttachment() },
                         enabled = !ui.asking && !ui.importWorking && !ui.suggestionWorking && !ui.conversationOpening && ui.conversationReady && conversation?.attachments.orEmpty().size < 3,
@@ -517,7 +526,7 @@ fun AiWorkspace(
                         if (ui.asking) FilledTonalButton(onClick = { speech.stop(); onCancel() }, modifier = Modifier.heightIn(min = 44.dp).testTag("workspace-cancel")) {
                             Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.workspace_stop))
                         } else FilledIconButton(onClick = { send(draft) }, enabled = ui.connected && draft.isNotBlank() && !ui.importWorking && !ui.suggestionWorking && !ui.conversationOpening && ui.conversationReady,
-                            modifier = Modifier.size(44.dp).testTag("workspace-send")) { Icon(Icons.AutoMirrored.Outlined.Send, stringResource(R.string.feed_ask_send), Modifier.size(20.dp)) }
+                            modifier = Modifier.size(MeBotTokens.TouchTarget).testTag("workspace-send")) { Icon(Icons.AutoMirrored.Outlined.Send, stringResource(R.string.feed_ask_send), Modifier.size(20.dp)) }
                     }
                 }
             }
@@ -719,7 +728,8 @@ fun AiWorkspace(
 private fun WorkspaceModelControl(label: String, connected: Boolean, onClick: () -> Unit, modifier: Modifier,
     enabled: Boolean = true, wrapLabel: Boolean = false) {
     Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp), modifier = modifier.testTag("workspace-model")) {
+        shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.heightIn(min = MeBotTokens.TouchTarget).testTag("workspace-model")) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(if (connected) Icons.Outlined.CheckCircleOutline else Icons.Outlined.Link, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = if (wrapLabel) Int.MAX_VALUE else 1,
@@ -741,7 +751,6 @@ private fun WorkspaceScopeControl(label: String, enabled: Boolean, onClick: () -
 @Composable
 private fun WorkspaceStart(
     connected: Boolean,
-    onConnect: () -> Unit,
     onContext: () -> Unit,
     scoped: Boolean,
     itemScoped: Boolean,
@@ -759,17 +768,15 @@ private fun WorkspaceStart(
             itemScoped && draftPrefilled -> R.string.workspace_item_draft_help
             itemScoped -> R.string.workspace_item_scope
             scoped -> R.string.workspace_topic_scope
+            !connected -> R.string.reading_connect_hint
             else -> R.string.workspace_general_context
         }),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (itemScoped && hasConfirmedAboutYou) Text(stringResource(R.string.workspace_confirmed_about_you_available),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (personalizationContextMissing) Text(stringResource(R.string.workspace_suggestions_need_context),
+        if (connected && personalizationContextMissing) Text(stringResource(R.string.workspace_suggestions_need_context),
             Modifier.testTag("workspace-personalization-context-needed"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!connected) FilledTonalButton(onClick = onConnect, modifier = Modifier.testTag("workspace-connect")) {
-            Icon(Icons.Outlined.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.feed_connect))
-        }
         TextButton(onClick = onContext, contentPadding = PaddingValues(0.dp)) {
             Text(stringResource(R.string.workspace_manage_context), style = MaterialTheme.typography.labelMedium)
         }
@@ -780,7 +787,7 @@ private fun WorkspaceStart(
 private fun WorkspaceTurn(turn: AiTurn, speech: WorkspaceSpeech) {
     val user = turn.role == "user"
     Surface(color = if (user) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(start = if (user) 28.dp else 0.dp).testTag("turn-${turn.id}")) {
+        shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(start = if (user) 28.dp else 0.dp).testTag("turn-${turn.id}")) {
         Column(Modifier.padding(if (user) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!user) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MeBotMark(Modifier.size(24.dp))

@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -51,6 +49,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** Expands source-backed metadata or validated AI-authored Original Reads with clear provenance. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedDetail(
     ui: FeedUiState,
@@ -148,6 +147,15 @@ fun FeedDetail(
                         Modifier.weight(1f).then(if (isOriginalRead) Modifier.testTag("detail-original-read-authorship") else Modifier),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                     )
+                    RelevanceControls(item)
+                    val saved = item.id in state.savedIds
+                    IconButton(onClick = { onSave(item.id) }, modifier = Modifier.size(48.dp).testTag("detail-save")) {
+                        Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                            stringResource(if (saved) R.string.feed_unsave else R.string.feed_save))
+                    }
+                    if (originalAvailable) IconButton(onClick = { shareResource(context, item.title, item.sourceUrl) }, modifier = Modifier.size(48.dp).testTag("detail-share")) {
+                        Icon(Icons.Outlined.Share, stringResource(R.string.detail_share))
+                    }
                     if (onHide != null) Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.testTag("detail-menu")) {
                             Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.detail_more_actions))
@@ -168,7 +176,7 @@ fun FeedDetail(
                         }
                     }
                 }
-                Text(item.title, style = MaterialTheme.typography.headlineMedium)
+                Text(item.title, style = MaterialTheme.typography.headlineLarge)
                 Text(
                     when {
                         isOriginalRead -> stringResource(R.string.original_read_created_098, detailDate(item.fetchedAtMillis, state.timezone))
@@ -181,7 +189,7 @@ fun FeedDetail(
             }
             if (!showPlayer) item.media?.let { media ->
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(24.dp))) {
+                    Box(Modifier.fillMaxWidth().height(184.dp).clip(MaterialTheme.shapes.large)) {
                         PublisherImage(item, Modifier.fillMaxSize(), large = true)
                         IconButton(onClick = { fullscreenImage = true }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(48.dp).testTag("detail-image-fullscreen"),
                             colors = IconButtonDefaults.filledIconButtonColors()) {
@@ -199,19 +207,14 @@ fun FeedDetail(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (originalAvailable) OutlinedButton(onClick = { openResource(item.sourceUrl) },
-                    modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("detail-source"), shape = RoundedCornerShape(16.dp)) {
-                    Text(stringResource(R.string.feed_open_source), modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.width(8.dp)); Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                } else Spacer(Modifier.weight(1f))
-                RelevanceControls(item)
-                val saved = item.id in state.savedIds
-                FilledTonalIconButton(onClick = { onSave(item.id) }, modifier = Modifier.size(48.dp).testTag("detail-save")) {
-                    Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                        stringResource(if (saved) R.string.feed_unsave else R.string.feed_save))
-                }
-                if (originalAvailable) IconButton(onClick = { shareResource(context, item.title, item.sourceUrl) }, modifier = Modifier.size(48.dp).testTag("detail-share")) {
-                    Icon(Icons.Outlined.Share, stringResource(R.string.detail_share))
+                if (originalAvailable) Button(onClick = { openResource(item.sourceUrl) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("detail-source"),
+                    shape = MaterialTheme.shapes.medium) {
+                    Text(stringResource(R.string.feed_open_source), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
                 }
             }
             if (DownloadResource.from(item.sourceUrl) != null && RichContent.type(item.sourceUrl) == "document")
@@ -223,7 +226,8 @@ fun FeedDetail(
                     TextButton(onClick = { openSource(context, item.sourceUrl) }) { Text(stringResource(R.string.resource_open)) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = section == "overview", onClick = { section = "overview" },
                     label = { Text(stringResource(R.string.detail_overview)) }, modifier = Modifier.testTag("detail-tab-overview"))
                 val sourceTabLabel = if (isOriginalRead)
@@ -237,8 +241,7 @@ fun FeedDetail(
                 // explanation supplements this source-backed summary instead of hiding it.
                 if (item.summary.isNotBlank()) Column(Modifier.fillMaxWidth().testTag("detail-summary-intro"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.detail_intro_title), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.detail_intro_title), style = MaterialTheme.typography.titleMedium)
                     RichResponse(DetailPresentation.introduction(item.summary))
                 }
                 if (isOriginalRead) {

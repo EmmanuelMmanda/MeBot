@@ -29,7 +29,7 @@
     <string name="feed_personalized">Selected for you</string>
     <string name="feed_more_updates">More to know</string>
     <string name="feed_read">Read update</string>
-    <string name="feed_open_source">Open source</string>
+    <string name="feed_open_source">Read original</string>
     <string name="feed_category_technology">Technology</string>
     <string name="feed_category_ai">AI</string>
     <string name="feed_source">Source</string>
@@ -176,13 +176,13 @@
     <string name="feed_zodiac_capricorn">Capricorn</string>
     <string name="feed_zodiac_aquarius">Aquarius</string>
     <string name="feed_zodiac_pisces">Pisces</string>
-    <string name="feed_you_title">Your MeBot</string>
+    <string name="feed_you_title">Your profile</string>
     <string name="feed_context">My context</string>
     <string name="feed_context_summary">What MeBot uses to personalize your feed.</string>
     <string name="feed_context_body">Keep what is useful. Edit it whenever your priorities change.</string>
     <string name="feed_name">Name</string>
     <string name="feed_region">Region</string>
-    <string name="feed_timezone">Timezone</string>
+    <string name="feed_timezone">Time zone</string>
     <string name="feed_context_entries">Interests and priorities</string>
     <string name="feed_context_entry_hint">One short fact or interest per line.</string>
     <string name="feed_context_entry">Note %1$d</string>

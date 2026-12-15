@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import mebot.nguli.com.core.Setup099Tip
 import mebot.nguli.com.core.Setup099TipAction
 import mebot.nguli.com.ui.AppCard
 import mebot.nguli.com.ui.ScreenContainer
+import mebot.nguli.com.ui.MeBotMark
 
 /** One compact explanation followed by the three useful actions; navigation/persistence stay with the host. */
 @Composable
@@ -51,12 +53,9 @@ internal fun Setup099Onboarding(
         (language == "system" && LocalConfiguration.current.locales[0].language == "sw")
     ScreenContainer(Modifier.testTag("setup-099-onboarding")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.setup099_intro_title), style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.setup099_intro_body), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            MeBotMark(Modifier.size(26.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = { onLanguage(if (usesSwahili) "en" else "sw") },
                 modifier = Modifier.testTag("setup099-language")) {
                 Icon(Icons.Outlined.Language, null, Modifier.size(18.dp))
@@ -65,6 +64,13 @@ internal fun Setup099Onboarding(
             }
         }
 
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.setup099_intro_title), style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.setup099_intro_body), style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Setup099Progress(setup.stage, chatGptConnected, hasConfirmedContext)
 
         errorCode?.let { FeedStatus(it, onDismiss = onDismissError) }
@@ -78,7 +84,7 @@ internal fun Setup099Onboarding(
                     onDismissError()
                     onConnectChatGpt()
                 }, enabled = !actionPending, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("setup099-connect"),
-                    shape = RoundedCornerShape(16.dp)) {
+                    shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.setup099_connect_action), modifier = Modifier.weight(1f))
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
                 }
@@ -102,7 +108,7 @@ internal fun Setup099Onboarding(
                     color = MaterialTheme.colorScheme.primary)
                 Button(onClick = { onDismissError(); onConnectChatGpt() }, enabled = !actionPending,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                    .testTag("setup099-connect"), shape = RoundedCornerShape(16.dp)) {
+                    .testTag("setup099-connect"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.setup099_connect_action))
                 }
                 TextButton(onClick = {
@@ -124,7 +130,7 @@ internal fun Setup099Onboarding(
                 Text(stringResource(R.string.setup099_explainer), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { onDismissError(); onImportContext() }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                    .testTag("setup099-import-context"), shape = RoundedCornerShape(16.dp)) {
+                    .testTag("setup099-import-context"), shape = MaterialTheme.shapes.medium) {
                     Text(stringResource(R.string.setup099_import_action))
                 }
                 TextButton(onClick = {
@@ -153,7 +159,7 @@ internal fun Setup099Onboarding(
                         onStartFeed()
                     }
                 }, enabled = !actionPending, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                    .testTag("setup099-start-feed"), shape = RoundedCornerShape(16.dp)) {
+                    .testTag("setup099-start-feed"), shape = MaterialTheme.shapes.medium) {
                     if (actionPending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Text(stringResource(R.string.setup099_start_action))
                 }
@@ -222,7 +228,7 @@ internal fun Setup099NextFeedAction(
                 onStartFeed()
             }
         }, enabled = !pending, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("setup099-next-feed-button"),
-            shape = RoundedCornerShape(16.dp)) {
+            shape = MaterialTheme.shapes.medium) {
             if (pending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Text(stringResource(R.string.setup099_next_feed))
         }
@@ -231,6 +237,25 @@ internal fun Setup099NextFeedAction(
 
 @Composable
 internal fun Setup099TipCard(tip: Setup099Tip, onAction: (Setup099TipAction) -> Unit, onLater: (String) -> Unit) {
+    if (tip.action == Setup099TipAction.CONNECT_CHATGPT) {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth().testTag("setup-notice-${tip.key}")) {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onAction(tip.action) }, contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("setup-tip-action-${tip.key}")) {
+                    Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.feed_connect))
+                    Spacer(Modifier.weight(1f))
+                }
+                TextButton(onClick = { onLater(tip.key) }, contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("setup-tip-later-${tip.key}")) {
+                    Text(stringResource(R.string.setup099_tip_later), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        return
+    }
     val title = when (tip.key) {
         "missing_ai" -> R.string.setup099_tip_missing_ai_title
         "missing_context" -> R.string.setup099_tip_missing_context_title

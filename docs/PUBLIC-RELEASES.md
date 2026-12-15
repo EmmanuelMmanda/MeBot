@@ -1,6 +1,10 @@
 # Public releases and artifact verification
 
-> **Current status — 28 October 2026:** **MeBot 0.9.8 is the current official release**, available as a signed APK and through compatible in-app update checks. It was published at `2026-10-28T09:31:16Z`; all six public assets were anonymously downloaded and matched to their verified bytes. See [download and installation](download.html), [experience-first release notes](RELEASE-0.9.8.md), [original prepublication technical-report snapshot](VERIFICATION-0.9.8.md), and [published identity evidence](releases/v0.9.8.json). The immutable report retains its prepublication pending-status wording; the published identity evidence above records completed publication and anonymous asset verification. Website promotion is a separate delivery step, not established by that original report. The earlier 0.9.7 release remains historical, not latest. The native debug-build screenshots retain their separate fixture provenance; historical checks below do not establish acceptance of newer code.
+Use the [stable release](https://github.com/EmmanuelMmanda/MeBot/releases/latest) for normal updates. The [reading preview](PORTFOLIO-QA.md) has a different package and test certificate.
+
+## Archived publication record — 0.9.8
+
+> **At publication on 28 October 2026, MeBot 0.9.8 was the official release**, available as a signed APK and through compatible in-app update checks. It was published at `2026-10-28T09:31:16Z`; all six public assets were anonymously downloaded and matched to their verified bytes. See [download and installation](download.html), [experience-first release notes](RELEASE-0.9.8.md), [original prepublication technical-report snapshot](VERIFICATION-0.9.8.md), and [published identity evidence](releases/v0.9.8.json). The immutable report retains its prepublication pending-status wording; the published identity evidence above records completed publication and anonymous asset verification. Website promotion is a separate delivery step, not established by that original report. The earlier 0.9.7 release remains historical, not latest. The native debug-build screenshots retain their separate fixture provenance; historical checks below do not establish acceptance of newer code.
 
 ## Archived publication record — 0.9.6
 

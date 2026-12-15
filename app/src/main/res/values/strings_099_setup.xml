@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup099_intro_title">Set up MeBot</string>
-    <string name="setup099_intro_body">Connect ChatGPT, share only context you choose, then start a feed shaped around your interests. Public feeds work without AI too.</string>
+    <string name="setup099_intro_body">Read public updates without AI or connect an account to personalize your feed.</string>
     <string name="setup099_progress">Step %1$d of 3</string>
     <string name="setup099_step_connect">Connect ChatGPT</string>
-    <string name="setup099_step_connect_body">Use a verified ChatGPT connection for AI guidance.</string>
-    <string name="setup099_step_context">Add context</string>
-    <string name="setup099_step_context_body">Import reviewed JSON or write a note yourself. This is optional.</string>
+    <string name="setup099_step_connect_body">Use an eligible plan to ask questions about your reading.</string>
+    <string name="setup099_step_context">Your interests</string>
+    <string name="setup099_step_context_body">Review a file or write a short note. You can skip this step.</string>
     <string name="setup099_step_feed">Start your feed</string>
     <string name="setup099_step_feed_body">Your public sources stay available with or without AI.</string>
     <string name="setup099_status_current">Next</string>

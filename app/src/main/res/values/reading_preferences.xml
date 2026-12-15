@@ -1,0 +1,14 @@
+<resources>
+    <string name="reading_preferences_label">Reading preferences</string>
+    <string name="app_preferences_label">App settings</string>
+    <string name="privacy_preferences_label">Privacy and data</string>
+    <string name="personal_details_label">Personal details</string>
+    <string name="provider_choices_hint">Use an API key or your own server</string>
+    <string name="saved_for_later_title">Saved for later</string>
+    <plurals name="saved_reading_count">
+        <item quantity="one">%1$d saved item</item>
+        <item quantity="other">%1$d saved items</item>
+    </plurals>
+    <string name="reading_connect_hint">Connect AI to send your question. You can write it first.</string>
+    <string name="reading_one_story">1 story</string>
+</resources>
