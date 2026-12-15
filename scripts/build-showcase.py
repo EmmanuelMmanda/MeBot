@@ -250,6 +250,18 @@ for i in range(0,len(screens),3):
 
 [Latest published GitHub release]({release_url}) · [Installation guide](docs/download.html) · [App screens](docs/screenshots.html)
 
+## Try the new reading layout
+
+[Download MeBot QA](https://github.com/EmmanuelMmanda/MeBot/releases/tag/v0.10.2-portfolio-qa) · [Install and test](docs/PORTFOLIO-QA.md) · [Source for this APK](https://github.com/EmmanuelMmanda/MeBot/tree/7a458da90c7912cc478e06966baae88760d3ad15)
+
+Open a story from Feed, check its source, then find it again in Saved. Switch to Kiswahili in **You → Personalization**. Reading works without connecting an AI provider.
+
+<p align="center"><a href="docs/screenshots/portfolio-qa/phone-feed.png"><img src="docs/screenshots/portfolio-qa/phone-feed.png" width="205" alt="Feed with an example grant notice and a saved story"></a>
+<a href="docs/screenshots/portfolio-qa/phone-reading.png"><img src="docs/screenshots/portfolio-qa/phone-reading.png" width="205" alt="Story detail with the original source and save controls"></a>
+<a href="docs/screenshots/portfolio-qa/narrow-sw-question.png"><img src="docs/screenshots/portfolio-qa/narrow-sw-question.png" width="205" alt="Ask a question in Kiswahili before connecting a provider"></a></p>
+
+**Feed · Story · Ask in Kiswahili.** These screens use an example story. The Android 8+ preview installs as **MeBot QA**, separate from MeBot. Use sample information only. For everyday use, choose the [stable release](https://github.com/EmmanuelMmanda/MeBot/releases/latest).
+
 ## Personal reading and story questions
 
 {reads}
