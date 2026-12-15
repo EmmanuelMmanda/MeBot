@@ -209,8 +209,20 @@ fun ContextScreen(ui: FeedUiState, vm: FeedViewModel, onImportContext: () -> Uni
         }
     }
     LaunchedEffect(ui.error) { if (ui.error != null) pending = false }
+    // Back from a new import returns to profile settings, not the previous import's private notes.
+    // Keep the existing draft and preserve the reading position across unrelated recreation.
+    var returningFromImport by rememberSaveable { mutableStateOf(false) }
+    val profileHeading = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        if (returningFromImport && importRefreshRequest == 0 && revealImportedNotesRequest == 0) {
+            profileHeading.bringIntoView()
+        }
+        returningFromImport = false
+    }
     ScreenContainer(Modifier.testTag("context-screen")) {
-        ScreenTitle(stringResource(R.string.preferences_title_083), stringResource(R.string.preferences_body_083))
+        Box(Modifier.bringIntoViewRequester(profileHeading)) {
+            ScreenTitle(stringResource(R.string.preferences_title_083), stringResource(R.string.preferences_body_083))
+        }
         ImportFeedback(ui)
         if (setup099Stage == Setup099Stage.START_FEED && onStartSetupFeed != null) {
             Setup099NextFeedAction(Setup099Logic.hasConfirmedContext(state.context), onStartSetupFeed,
@@ -240,7 +252,10 @@ fun ContextScreen(ui: FeedUiState, vm: FeedViewModel, onImportContext: () -> Uni
         }
         PreferenceHeading(R.string.personal_details_label)
         FeedSettingsRow(Icons.Outlined.FileUpload, stringResource(R.string.context_import_title_092),
-            stringResource(R.string.context_import_entry_092), onImportContext,
+            stringResource(R.string.context_import_entry_092), onClick = {
+                returningFromImport = true
+                onImportContext()
+            },
             enabled = canEdit && !pending, testTag = "context-import-entry")
         PreferenceField(Icons.Outlined.PersonOutline, stringResource(R.string.feed_name), name, "context-name", canEdit) {
             name = it.take(80)

@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -51,6 +49,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** Expands source-backed metadata or validated AI-authored Original Reads with clear provenance. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedDetail(
     ui: FeedUiState,
@@ -228,7 +227,7 @@ fun FeedDetail(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = section == "overview", onClick = { section = "overview" },
                     label = { Text(stringResource(R.string.detail_overview)) }, modifier = Modifier.testTag("detail-tab-overview"))
                 val sourceTabLabel = if (isOriginalRead)

@@ -633,9 +633,10 @@ private fun LeadStory(item: FeedItem, saved: Boolean, onItem: (String) -> Unit, 
     }
     val configuration = LocalConfiguration.current
     val compact = configuration.screenWidthDp < 360 || configuration.fontScale > 1.15f
-    Column(Modifier.fillMaxWidth().animateContentSize(tween(180))) {
-        Surface(onClick = { onItem(item.id) }, color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth().testTag("item-" + item.id)) {
+    // A story and its attribution form one reading target. Child actions keep their own click semantics.
+    Surface(onClick = { onItem(item.id) }, color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth().animateContentSize(tween(180)).testTag("item-" + item.id)) {
+        Column {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 125.dp, max = 232.dp)
                     .aspectRatio(2.35f).clip(MaterialTheme.shapes.large)) {
@@ -661,32 +662,32 @@ private fun LeadStory(item: FeedItem, saved: Boolean, onItem: (String) -> Unit, 
                 if (deadlineLabel != null) Text(deadlineLabel, Modifier.testTag("opportunity-deadline-${item.id}"),
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
+            val byline = editionAuthorLabel(item) + if (deadlineLabel == null) " · ${editionTimestampLabel(item, timezone)}" else ""
+            if (compact) Text(byline, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (compact) Spacer(Modifier.weight(1f))
+                else Text(byline, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SuggestionAction097(
+                    target = suggestionsTarget,
+                    contextLabel = item.title,
+                    language = suggestionLanguage,
+                    connected = suggestionsConnected,
+                    busy = suggestionsBusy,
+                    onReadSnapshot = onSuggestionSheet,
+                    onGenerate = onGenerateSuggestion,
+                    onLoadMore = onLoadMoreSuggestion,
+                    onCancelGeneration = onCancelSuggestionGeneration,
+                    onConnect = onConnect,
+                    onUse = onUseSuggestion,
+                    onEdit = onEditSuggestion,
+                    testTag = "feed-suggestions-${item.id}",
+                )
+                StoryActions(item, saved, onSave, onHide)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        val byline = editionAuthorLabel(item) + if (deadlineLabel == null) " · ${editionTimestampLabel(item, timezone)}" else ""
-        if (compact) Text(byline, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (compact) Spacer(Modifier.weight(1f))
-            else Text(byline, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            SuggestionAction097(
-                target = suggestionsTarget,
-                contextLabel = item.title,
-                language = suggestionLanguage,
-                connected = suggestionsConnected,
-                busy = suggestionsBusy,
-                onReadSnapshot = onSuggestionSheet,
-                onGenerate = onGenerateSuggestion,
-                onLoadMore = onLoadMoreSuggestion,
-                onCancelGeneration = onCancelSuggestionGeneration,
-                onConnect = onConnect,
-                onUse = onUseSuggestion,
-                onEdit = onEditSuggestion,
-                testTag = "feed-suggestions-${item.id}",
-            )
-            StoryActions(item, saved, onSave, onHide)
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

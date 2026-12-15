@@ -128,8 +128,10 @@ fun ConnectionScreen(
     }
 
     ScreenContainer(Modifier.testTag("connection-screen")) {
-        ScreenTitle(stringResource(if (usingPlan || usingApi) R.string.feed_connection else R.string.feed_connect),
-            if (usingPlan || usingApi) "" else stringResource(R.string.connection_subtitle_092))
+        // A saved account can require retry. Keep the management title without implying a live connection.
+        val managingConnection = ui.connected || ui.chatGpt.accounts.isNotEmpty()
+        ScreenTitle(stringResource(if (managingConnection) R.string.feed_connection else R.string.feed_connect),
+            if (managingConnection) "" else stringResource(R.string.connection_subtitle_092))
 
         if (planBusy) {
             AppCard() {
