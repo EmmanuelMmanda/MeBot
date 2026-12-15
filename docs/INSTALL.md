@@ -1,8 +1,8 @@
 # Install or update MeBot
 
-**MeBot 0.9.8 is the current official Android release.** It includes five AI-generated story questions and Original Read. Existing users can check **You → Software Updates** for a compatible update. Download only the official signed APK; documentation screenshots and locally built source are not signed updates.
+**Everyday use:** Download the [latest stable APK](https://github.com/EmmanuelMmanda/MeBot/releases/latest) for Android 8.0 or later. The production package is `mebot.nguli.com`. Existing users can also open **You → Software Updates**.
 
-The [official 0.9.8 release page](https://github.com/EmmanuelMmanda/MeBot/releases/tag/v0.9.8) provides **mebot-0.9.8.apk** and the release files. Android 8.0 or later is required. The production package is `mebot.nguli.com`. Review the release details and verification information before installing.
+**Testing the new reading layout:** Follow the [MeBot QA guide](PORTFOLIO-QA.md). That APK installs separately and does not update the production app.
 
 ## Compatible production updates
 
