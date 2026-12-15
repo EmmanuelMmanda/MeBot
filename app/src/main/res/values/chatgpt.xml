@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chatgpt_name" translatable="false">ChatGPT</string>
-    <string name="chatgpt_connect_title">Use your ChatGPT plan</string>
-    <string name="chatgpt_connect_body">Personalized updates and answers, using your eligible plan.</string>
+    <string name="chatgpt_connect_title">ChatGPT</string>
+    <string name="chatgpt_connect_body">Use an eligible plan for questions and personal updates.</string>
     <string name="chatgpt_continue">Continue with ChatGPT</string>
     <string name="chatgpt_signin_note">Sign in securely in your browser.</string>
     <string name="chatgpt_using_plan">Using ChatGPT plan</string>

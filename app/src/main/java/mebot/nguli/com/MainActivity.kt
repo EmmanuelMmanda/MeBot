@@ -289,6 +289,7 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
     var aiReturn by rememberSaveable { mutableStateOf("feed") }
     var moduleReturn by rememberSaveable { mutableStateOf("modules") }
     var connectionReturn by rememberSaveable { mutableStateOf("you") }
+    var appLockReturn by rememberSaveable { mutableStateOf("settings") }
     var contextReturn by rememberSaveable { mutableStateOf("you") }
     var interestsReturn by rememberSaveable { mutableStateOf("you") }
     var interestsInitialText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -659,7 +660,7 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
             "context" -> contextReturn
             "data", "settings", "software-updates", "starred-settings" -> "you"
             "delivery" -> deliveryReturn
-            "app-lock" -> "settings"
+            "app-lock" -> appLockReturn
             "faq" -> "settings"
             "tour" -> "faq"
             "search" -> "feed"
@@ -726,13 +727,21 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
                     setupChatGptConnected099, setupHasContext099, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
             if ((onboarded && ((page !in basePages && page != "tour") || activeAlarm != null)) || (!onboarded && page in setOf("connect", "personal-interests"))) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (page !in basePages) IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+                Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = MeBotTokens.ContentWidth)
+                    .fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (page !in basePages) IconButton(onClick = ::back) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back),
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                    if (page in setOf("connect", "context", "context-import", "personal-interests", "settings", "app-lock", "data") && activeAlarm == null) {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                    }
                     Spacer(Modifier.weight(1f))
                     if (activeAlarm != null) FilledTonalButton(onClick = { context.startActivity(Intent(context, AlarmActivity::class.java)) }) {
                         Icon(Icons.Outlined.Alarm, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mebot_alarm_ringing))
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
           }
         },
@@ -814,6 +823,7 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
                                 onExploreModules = { openModuleCatalog(ModuleDiscovery.DISABLED) },
                                 onContext = { contextReturn = "feed"; page = "context" }, onDismissNotice = feedVm::dismissSetupNotice,
                                 onLoadMore = feedVm::loadMore,
+                                onSaved = { page = "saved" },
                                 onEnsureDailySelection = feedVm::ensurePersonalDailySelection098,
                                 onPrepareActiveSuggestion = prepareSuggestions099,
                             onReleaseSuggestionPreparation = feedVm::releaseSuggestionPreparation097,
@@ -839,7 +849,7 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
                         "saved" -> SavedFeed(feed, ::openItem, feedVm::toggleSaved, { page = "feed" }, onJobs = { jobsSavedRequest++; page = "jobs" })
                         "you" -> YouScreen(feedUi,
                             { contextReturn = "you"; feedVm.clearMessage(); page = "context" }, ::openConnection,
-                            { deliveryReturn = "you"; feedVm.clearMessage(); screenStates.removeState("delivery"); page = "delivery" }, { page = "settings" }, { page = "data" }, onSoftwareUpdates={page="software-updates"}, onAppLock={page="app-lock"}, onStarred={page="starred-settings"}, onInterests={openPersonalInterests()})
+                            { deliveryReturn = "you"; feedVm.clearMessage(); screenStates.removeState("delivery"); page = "delivery" }, { page = "settings" }, { page = "data" }, onSoftwareUpdates={page="software-updates"}, onAppLock={ appLockReturn = "you"; page = "app-lock" }, onStarred={page="starred-settings"}, onInterests={openPersonalInterests()})
                         "software-updates" -> SoftwareUpdatesScreen((LocalContext.current.applicationContext as MeBotApplication).softwareUpdates)
                         "connect" -> ConnectionScreen(feedUi, feedVm::connect, feedVm::disconnect,
                             feedVm::beginChatGptSignIn, feedVm::cancelChatGptSignIn, feedVm::selectChatGptAccount,
@@ -901,9 +911,9 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
                         })
                         "delivery" -> DeliveryScreen(feedUi, feedVm, { page = deliveryReturn }, ::openConnection)
                         "data" -> FeedDataScreen(feedUi, feedVm) { page = "settings" }
-                        "app-lock" -> AppLockSettingsScreen((context.applicationContext as MeBotApplication).appLock, onBack = { page = "settings" }, showBack = false)
+                        "app-lock" -> AppLockSettingsScreen((context.applicationContext as MeBotApplication).appLock, onBack = { page = appLockReturn }, showBack = false)
                         "starred-settings" -> StarredSettingsScreen(feedUi, feedVm, onBackground = { deliveryReturn = "starred-settings"; screenStates.removeState("delivery"); page = "delivery" }, onConnection = ::openConnection)
-                        "settings" -> SettingsScreen(state, vm, onErase = { documents.invalidatePending(); stopVoice("erase_local_data"); screenStates.removeState("ai"); voiceVm.clearForReset(onCleared = { feedVm.reset(); vm.erase(); page = "feed" }, onFailure = { vm.showMessage(R.string.feed_error_storage) }) }, onHelp = { page = "faq" }, onAppLock = { page = "app-lock" })
+                        "settings" -> SettingsScreen(state, vm, onErase = { documents.invalidatePending(); stopVoice("erase_local_data"); screenStates.removeState("ai"); voiceVm.clearForReset(onCleared = { feedVm.reset(); vm.erase(); page = "feed" }, onFailure = { vm.showMessage(R.string.feed_error_storage) }) }, onHelp = { page = "faq" }, onAppLock = { appLockReturn = "settings"; page = "app-lock" })
                         "faq" -> FaqScreen(
                             onContext = { contextReturn = "faq"; feedVm.clearMessage(); page = "context" },
                             onConnect = ::openConnection,
@@ -981,17 +991,16 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
 @Composable
 internal fun MeBotNavigation(page: String, onPage: (String) -> Unit) {
     val items = listOf(
-        Triple("feed", R.string.feed_tab, Icons.Outlined.ViewAgenda),
+        Triple("feed", R.string.feed_tab, Icons.Outlined.Home),
         Triple("jobs", R.string.jobs_tab, Icons.Outlined.WorkOutline),
         Triple("ai", R.string.workspace_title, Icons.Outlined.ChatBubbleOutline),
         Triple("saved", R.string.feed_saved_tab, Icons.Outlined.BookmarkBorder),
         Triple("you", R.string.feed_you_tab, Icons.Outlined.PersonOutline),
     )
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 8.dp), contentAlignment = Alignment.Center) {
-        Surface(modifier = Modifier.widthIn(max = 620.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface, shadowElevation = 5.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))) {
-            Row(Modifier.padding(horizontal = 6.dp, vertical = 7.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.widthIn(max = MeBotTokens.ContentWidth).fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
                 items.forEach { (route, labelId, icon) ->
                     val label = stringResource(labelId)
                     val selectedPage = page == route
@@ -999,12 +1008,14 @@ internal fun MeBotNavigation(page: String, onPage: (String) -> Unit) {
                         "$label, ${stringResource(R.string.polish_feed_reselect)}" else label
                     Surface(onClick = { onPage(route) }, modifier = Modifier.weight(1f).heightIn(min = 57.dp).testTag("nav-$route").semantics {
                         selected = selectedPage; role = Role.Tab; contentDescription = accessibilityLabel
-                    }, color = if (selectedPage) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(20.dp)) {
+                    }, color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(MeBotTokens.ControlRadius)) {
                         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val color = if (selectedPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            if (route == "ai") MeBotMark(Modifier.size(23.dp)) else Icon(icon, null, Modifier.size(21.dp), tint = color)
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selectedPage) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                            if (route == "ai") MeBotMark(Modifier.size(23.dp), color = color) else Icon(icon, null, Modifier.size(22.dp), tint = color)
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selectedPage) FontWeight.Bold else FontWeight.Medium, maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }

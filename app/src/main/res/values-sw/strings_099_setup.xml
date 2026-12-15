@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup099_intro_title">Sanidi MeBot</string>
-    <string name="setup099_intro_body">Unganisha ChatGPT, chagua taarifa za kushiriki, kisha anza ukurasa unaoendana na unayopenda. Vyanzo vya umma vinaendelea kufanya kazi bila AI.</string>
+    <string name="setup099_intro_body">Soma taarifa za umma bila AI au unganisha akaunti ili upate unachopenda.</string>
     <string name="setup099_progress">Hatua %1$d kati ya 3</string>
     <string name="setup099_step_connect">Unganisha ChatGPT</string>
-    <string name="setup099_step_connect_body">Tumia muunganisho uliothibitishwa wa ChatGPT kupata mwongozo wa AI.</string>
-    <string name="setup099_step_context">Ongeza maelezo</string>
-    <string name="setup099_step_context_body">Ingiza JSON uliyoikagua au andika dokezo mwenyewe. Si lazima.</string>
+    <string name="setup099_step_connect_body">Tumia mpango unaokubalika kuuliza maswali kuhusu unachosoma.</string>
+    <string name="setup099_step_context">Unachopenda</string>
+    <string name="setup099_step_context_body">Kagua faili au andika maelezo mafupi. Unaweza kuruka hatua hii.</string>
     <string name="setup099_step_feed">Anza ukurasa wako</string>
     <string name="setup099_step_feed_body">Vyanzo vya umma vinaendelea kupatikana ukiwa na AI au bila AI.</string>
     <string name="setup099_status_current">Inayofuata</string>

@@ -35,7 +35,7 @@
     <string name="modules_categories_label">Chagua kundi</string>
     <string name="modules_optional_ai">Mada za AI zinahitaji uunganishe mtoa huduma. Zana za kawaida hufanya kazi bila AI.</string>
     <string name="preferences_title_083">Kukuhusu</string>
-    <string name="preferences_body_083">Andika kinachosaidia MeBot kukuchagulia taarifa nzuri. Hakuna cha lazima.</string>
+    <string name="preferences_body_083">Chagua unachopenda kusoma. Si lazima ujaze kila sehemu.</string>
     <string name="preferences_details_083">MeBot ijue nini kukuhusu?</string>
     <string name="preferences_import_083">Ingiza mapendeleo kutoka faili</string>
     <string name="preferences_help_083">Anza na jambo moja. Chagua mada zinazoweza kulitumia. Usiweke nywila au namba za akaunti binafsi.</string>

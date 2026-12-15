@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +137,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
     onReleaseSuggestionPreparation: (SuggestionGenerationHandle097) -> Unit = {},
     onCancelSuggestionGeneration: (String) -> Unit = {},
     onEnsureDailySelection: () -> Unit = {},
+    onSaved: (() -> Unit)? = null,
 ) {
     val state = ui.state ?: return
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -184,6 +187,9 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
     }
     val weather = items.firstOrNull { it.weather != null }
     val stories = remember(items) { items.filter { it.weather == null } }
+    val savedCount = remember(state.items, state.savedIds) {
+        state.items.count { it.id in state.savedIds }
+    }
     val youLabel = stringResource(R.string.feed_you_title)
     val layout = LocalConfiguration.current
     val appLanguage = if (ui.appLanguage == "sw") "sw" else "en"
@@ -272,53 +278,62 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
         }
         PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = refreshSelected,
             modifier = Modifier.fillMaxSize().testTag("feed-pull-refresh"), indicator = {}) {
-            LazyColumn(Modifier.testTag("feed-screen").widthIn(max = MeBotTokens.ContentWidth).fillMaxWidth().imePadding(),
-                state = listState, contentPadding = PaddingValues(horizontal = MeBotTokens.ScreenPadding, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            LazyColumn(Modifier.align(Alignment.TopCenter).testTag("feed-screen").widthIn(max = MeBotTokens.ContentWidth).fillMaxWidth().imePadding(),
+                state = listState, contentPadding = PaddingValues(horizontal = MeBotTokens.ScreenPadding, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(key = "header", contentType = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             MeBotActivityBadge(if (ui.refreshing) ui.activities.lastOrNull { it.operation == "discovery" } ?: mebot.nguli.com.feed.AiActivity("feed-preparing", filter, "", "refresh", "preparing") else null, Modifier.size(34.dp))
-                            Spacer(Modifier.width(9.dp))
+                            Spacer(Modifier.width(3.dp))
                             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            if (onSearch != null) IconButton(onClick = onSearch, modifier = Modifier.testTag("feed-search")) {
+                                Icon(Icons.Outlined.Search, stringResource(R.string.search_title), Modifier.size(22.dp))
+                            }
                             IconButton(onClick = refreshSelected, enabled = !ui.refreshing, modifier = Modifier.testTag("feed-refresh")) {
                                 Icon(Icons.Outlined.Refresh, stringResource(R.string.feed_refresh), Modifier.size(23.dp))
                             }
-                            Surface(onClick = onYou, color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape,
-                                modifier = Modifier.size(48.dp).semantics { contentDescription = youLabel }) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (state.name.isNotBlank()) Text(state.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    else Icon(Icons.Outlined.PersonOutline, null, Modifier.size(23.dp))
-                                }
+                            IconButton(onClick = onYou) {
+                                Icon(Icons.Outlined.PersonOutline, youLabel, Modifier.size(22.dp))
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(feedDate(state.timezone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (state.name.isBlank()) stringResource(R.string.edition_heading) else stringResource(R.string.feed_greeting, state.name),
-                                    style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val title = if (state.name.isBlank()) stringResource(R.string.edition_heading)
+                            else stringResource(R.string.feed_greeting, state.name)
+                        val date = feedDate(state.timezone)
+                        if (compact || title.length > 14) {
+                            Column(Modifier.padding(top = 4.dp)) {
+                                Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        }
-                        if (onSearch != null) Surface(onClick = onSearch, shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth().testTag("feed-search")) {
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Search, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(stringResource(R.string.search_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.polish_feed_filters), style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onModules, modifier = Modifier.heightIn(min = 48.dp).testTag("feed-all-modules")) {
-                                Icon(Icons.Outlined.GridView, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.polish_all_modules))
+                        } else {
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f),
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(date, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 132.dp))
                             }
                         }
                         val choices = listOf("all" to stringResource(R.string.edition_for_you), "today" to stringResource(R.string.today_090_title)) + enabled.map { it.id to moduleName(it) }
-                        HorizontalRail(choices, itemKey = { it.first }, selectedKey = filter, modifier = Modifier.testTag("feed-filter-rail")) { (id, label) ->
-                            FilterChip(filter == id, { filter = id }, label = { Text(label) }, shape = CircleShape,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("filter-$id"))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                HorizontalRail(choices, itemKey = { it.first }, selectedKey = filter,
+                                    spacing = if (compact) 0.dp else 8.dp,
+                                    modifier = Modifier.testTag("feed-filter-rail")) { (id, label) ->
+                                    FilterChip(filter == id, { filter = id }, label = { Text(label) },
+                                        shape = RoundedCornerShape(8.dp), border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color.Transparent,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedLabelColor = MaterialTheme.colorScheme.surface),
+                                        modifier = Modifier.heightIn(min = MeBotTokens.TouchTarget).testTag("filter-$id"))
+                                }
+                            }
+                            IconButton(onClick = onModules, modifier = Modifier.testTag("feed-all-modules")) {
+                                Icon(Icons.Outlined.GridView, stringResource(R.string.polish_all_modules), Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -482,6 +497,13 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
                                 onCancelSuggestionGeneration = onCancelSuggestionGeneration,
                             )
                         }
+                        if (filter == "all" && savedCount > 0 && onSaved != null) {
+                            item(key = "saved-library-shortcut", contentType = "action") {
+                                FeedSettingsRow(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.saved_for_later_title),
+                                    pluralStringResource(R.plurals.saved_reading_count, savedCount, savedCount),
+                                    onSaved, testTag = "feed-saved-library")
+                            }
+                        }
                         if (weather != null) item(key = "weather-" + weather.id, contentType = "weather") {
                             WeatherStrip(weather, state.timezone) { onItem(weather.id) }
                         }
@@ -504,6 +526,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(if (stories.isEmpty()) stringResource(R.string.edition_caught_up)
+                                        else if (stories.size == 1) stringResource(R.string.reading_one_story)
                                         else stringResource(R.string.edition_page_count, visible.size, stories.size),
                                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("feed-page-progress"))
                                     if (state.lastRefreshMillis > 0) Text(stringResource(R.string.feed_updated, relativeTime(state.lastRefreshMillis)),
@@ -562,7 +585,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
 @Composable
 private fun EditionQuestion(connected: Boolean, onAsk: () -> Unit, onConnect: () -> Unit) {
     Surface(onClick = if (connected) onAsk else onConnect,
-        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().testTag("edition-ask")) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -605,85 +628,71 @@ private fun LeadStory(item: FeedItem, saved: Boolean, onItem: (String) -> Unit, 
     onCancelSuggestionGeneration: (String) -> Unit,
 ) {
     val now = LocalFeedClock.current
-    val deadline = opportunityDeadlinePresentation099(item, now, timezone)
-    val deadlineLabel = deadline?.let {
+    val deadlineLabel = opportunityDeadlinePresentation099(item, now, timezone)?.let {
         opportunityDeadlineLabel099(item, now, timezone, suggestionLanguage)
     }
-    val hasMedia = item.media != null
     val configuration = LocalConfiguration.current
     val compact = configuration.screenWidthDp < 360 || configuration.fontScale > 1.15f
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().animateContentSize(tween(180))) {
-        Column {
-            Surface(onClick = { onItem(item.id) }, color = Color.Transparent, modifier = Modifier.fillMaxWidth().testTag("item-" + item.id)) {
-                Column {
-                    Box(Modifier.fillMaxWidth().height(if (hasMedia && !compact) 200.dp else 156.dp)) {
-                        PublisherImage(item, Modifier.fillMaxSize(), large = true)
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .02f), Color.Transparent, Color.Black.copy(alpha = .68f)))))
-                        Row(Modifier.align(Alignment.TopStart).padding(18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Surface(color = Color(0xD923242C), shape = CircleShape, modifier = Modifier.testTag("category-${item.id}")) {
-                                Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(moduleIcon(item.kind), null, Modifier.size(14.dp), tint = Color.White)
-                                    Text(stringResource(storyCategoryResource(item)), style = MaterialTheme.typography.labelSmall, color = Color.White)
-                                }
-                            }
-                            if (item.contentType == "video" || item.contentType == "podcast") Surface(color = Color.White, shape = CircleShape) {
-                                Icon(if (item.contentType == "video") Icons.Outlined.PlayArrow else Icons.Outlined.Headphones, null, Modifier.padding(6.dp).size(18.dp), tint = Color(0xFF171922))
-                            }
-                        }
-                        Column(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                editionAuthorLabel(item) + if (deadlineLabel == null) " · ${editionTimestampLabel(item, timezone)}" else "",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = .88f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            if (deadlineLabel != null) Text(
-                                deadlineLabel,
-                                modifier = Modifier.testTag("opportunity-deadline-${item.id}"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = .94f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Text(item.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 17.dp),
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (item.summary.isNotBlank()) Text(item.summary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (item.why.isNotBlank()) Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Box(Modifier.width(2.dp).height(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                        Text(item.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(180))) {
+        Surface(onClick = { onItem(item.id) }, color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth().testTag("item-" + item.id)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 125.dp, max = 232.dp)
+                    .aspectRatio(2.35f).clip(MaterialTheme.shapes.large)) {
+                    PublisherImage(item, Modifier.fillMaxSize(), large = true)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .67f)))))
+                    Row(Modifier.align(Alignment.BottomStart).padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (item.contentType == "video" || item.contentType == "podcast")
+                            Icon(if (item.contentType == "video") Icons.Outlined.PlayArrow else Icons.Outlined.Headphones,
+                                null, Modifier.size(18.dp), tint = Color.White)
+                        Text(stringResource(storyCategoryResource(item)), style = MaterialTheme.typography.labelLarge,
+                            color = Color.White, modifier = Modifier.testTag("category-${item.id}"))
                     }
                 }
-            }
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // The story itself is the primary tap target; source access is in detail and overflow.
-                Spacer(Modifier.weight(1f))
-                SuggestionAction097(
-                    target = suggestionsTarget,
-                    contextLabel = item.title,
-                    language = suggestionLanguage,
-                    connected = suggestionsConnected,
-                    busy = suggestionsBusy,
-                    onReadSnapshot = onSuggestionSheet,
-                    onGenerate = onGenerateSuggestion,
-                    onLoadMore = onLoadMoreSuggestion,
-                    onCancelGeneration = onCancelSuggestionGeneration,
-                    onConnect = onConnect,
-                    onUse = onUseSuggestion,
-                    onEdit = onEditSuggestion,
-                    testTag = "feed-suggestions-${item.id}",
-                )
-                StoryActions(item, saved, onSave, onHide)
-            }
+                Text(item.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 6.dp),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (item.summary.isNotBlank()) Text(item.summary, style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (item.why.isNotBlank() && item.why.trim() != item.summary.trim())
+                    Text(item.why, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (deadlineLabel != null) Text(deadlineLabel, Modifier.testTag("opportunity-deadline-${item.id}"),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
+        val byline = editionAuthorLabel(item) + if (deadlineLabel == null) " · ${editionTimestampLabel(item, timezone)}" else ""
+        if (compact) Text(byline, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (compact) Spacer(Modifier.weight(1f))
+            else Text(byline, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SuggestionAction097(
+                target = suggestionsTarget,
+                contextLabel = item.title,
+                language = suggestionLanguage,
+                connected = suggestionsConnected,
+                busy = suggestionsBusy,
+                onReadSnapshot = onSuggestionSheet,
+                onGenerate = onGenerateSuggestion,
+                onLoadMore = onLoadMoreSuggestion,
+                onCancelGeneration = onCancelSuggestionGeneration,
+                onConnect = onConnect,
+                onUse = onUseSuggestion,
+                onEdit = onEditSuggestion,
+                testTag = "feed-suggestions-${item.id}",
+            )
+            StoryActions(item, saved, onSave, onHide)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 private fun CompactStory(item: FeedItem, modifier: Modifier, saved: Boolean, onSave: (String) -> Unit, onItem: (String) -> Unit, timezone: String) {
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = modifier) {
         Column {
             Surface(onClick = { onItem(item.id) }, color = Color.Transparent, modifier = Modifier.testTag("item-" + item.id)) {
                 Column {
@@ -734,7 +743,7 @@ internal fun StoryRow(item: FeedItem, saved: Boolean, onItem: (String) -> Unit, 
     val deadlineLabel = deadline?.let {
         opportunityDeadlineLabel099(item, now, originalReadTimezone, deadlineLanguage)
     }
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.testTag("story-card-${item.id}")) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.testTag("story-card-${item.id}")) {
         Column {
             todayMetadata?.let { TodayReasonLabel090(it, originalReadTimezone) }
             Surface(onClick = { onItem(item.id) }, color = Color.Transparent, modifier = Modifier.fillMaxWidth().testTag("item-" + item.id)) {
@@ -817,7 +826,7 @@ private fun StoryActions(item: FeedItem, saved: Boolean, onSave: (String) -> Uni
 internal fun WeatherStrip(item: FeedItem, timezone: String = "", showTimestamp: Boolean = true, onOpen: () -> Unit) {
     val weather = item.weather ?: return
     val palette = MeBotPalette.current
-    Surface(onClick = onOpen, color = palette.blueSurface, shape = RoundedCornerShape(22.dp), modifier = Modifier.testTag("weather-" + item.id)) {
+    Surface(onClick = onOpen, color = palette.blueSurface, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("weather-" + item.id)) {
         Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(weatherIcon(weather.weatherCode), null, Modifier.size(42.dp), tint = palette.onBlue)

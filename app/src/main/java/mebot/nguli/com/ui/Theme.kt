@@ -16,6 +16,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mebot.nguli.com.R
@@ -33,8 +35,8 @@ object MeBotTokens {
     val SpaceXl = 24.dp
     val Space2xl = 32.dp
     val ScreenPadding = 20.dp
-    val CardRadius = 24.dp
-    val ControlRadius = 16.dp
+    val CardRadius = 14.dp
+    val ControlRadius = 10.dp
     val TouchTarget = 48.dp
     val ContentWidth = 680.dp
 }
@@ -56,7 +58,13 @@ object MeBotPalette {
     val current: FeatureColors @Composable get() = LocalFeatureColors.current
 }
 
-private val Figtree = FontFamily(Font(R.font.figtree))
+// The bundled font is variable; use its real weights, not a simulated bold face.
+@OptIn(ExperimentalTextApi::class)
+private val Figtree = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        Font(R.font.figtree, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    }
+)
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, tracking: Float = 0f) =
     TextStyle(fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp)
 
@@ -64,9 +72,9 @@ private val MeBotTypography = Typography(
     displayLarge = type(64, 68, FontWeight.SemiBold, -2.5f),
     displayMedium = type(52, 58, FontWeight.SemiBold, -2f),
     displaySmall = type(40, 46, FontWeight.SemiBold, -1.4f),
-    headlineLarge = type(32, 38, FontWeight.SemiBold, -.9f),
-    headlineMedium = type(28, 34, FontWeight.SemiBold, -.7f),
-    headlineSmall = type(24, 30, FontWeight.SemiBold, -.5f),
+    headlineLarge = type(32, 38, FontWeight.Bold, -.9f),
+    headlineMedium = type(28, 34, FontWeight.Bold, -.7f),
+    headlineSmall = type(24, 30, FontWeight.Bold, -.5f),
     titleLarge = type(22, 28, FontWeight.SemiBold, -.35f),
     titleMedium = type(16, 22, FontWeight.SemiBold, -.15f),
     titleSmall = type(14, 20, FontWeight.SemiBold),
@@ -111,8 +119,8 @@ fun MeBotTheme(settings: Settings = Settings(), content: @Composable () -> Unit)
         secondaryContainer = accentContainer, onSecondaryContainer = onAccentContainer,
         tertiary = Color(0xFF6650A4), onTertiary = Color.White,
         tertiaryContainer = Color(0xFFF0EAFF), onTertiaryContainer = Color(0xFF4F3B82),
-        background = Color(0xFFF7F8FA), onBackground = Color(0xFF171922),
-        surface = Color.White, onSurface = Color(0xFF171922),
+        background = Color(0xFFFAFBFD), onBackground = Color(0xFF151925),
+        surface = Color.White, onSurface = Color(0xFF151925),
         surfaceVariant = Color(0xFFF0F2F6), onSurfaceVariant = Color(0xFF626878),
         surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F8FA),
         surfaceContainer = Color(0xFFF0F2F6), surfaceContainerHigh = Color(0xFFE9ECF2),
@@ -150,9 +158,8 @@ fun MeBotTheme(settings: Settings = Settings(), content: @Composable () -> Unit)
             shapes = Shapes(
                 extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
                 medium = RoundedCornerShape(MeBotTokens.ControlRadius),
-                large = RoundedCornerShape(MeBotTokens.CardRadius), extraLarge = RoundedCornerShape(32.dp),
+                large = RoundedCornerShape(MeBotTokens.CardRadius), extraLarge = RoundedCornerShape(20.dp),
             ), content = content,
         )
     }
 }
-

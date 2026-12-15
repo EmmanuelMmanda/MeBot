@@ -4,6 +4,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +17,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import mebot.nguli.com.BuildConfig
@@ -34,32 +43,75 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
+private fun PreferenceHeading(label: Int) {
+    Text(stringResource(label).uppercase(), Modifier.semantics { heading() },
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Same rhythm as navigation rows; edits stay in place and use the existing draft. */
+@Composable
+private fun PreferenceField(icon: ImageVector, label: String, value: String, tag: String, enabled: Boolean,
+    message: String? = null, update: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val accent = when {
+        message != null -> colors.error
+        focused -> colors.primary
+        else -> colors.outlineVariant
+    }
+    BasicTextField(value, update, singleLine = true, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().testTag(tag).onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = label; if (message != null) error(message) },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurfaceVariant),
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { field ->
+            Column {
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, Modifier.size(23.dp), tint = if (enabled) colors.primary else colors.onSurfaceVariant)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(label, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        field()
+                        if (message != null) Text(message, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    }
+                    if (enabled) Icon(Icons.Outlined.Edit, null, Modifier.size(17.dp),
+                        tint = if (focused) colors.primary else colors.onSurfaceVariant)
+                }
+                HorizontalDivider(color = accent, thickness = if (focused) 2.dp else 1.dp)
+            }
+        })
+}
+
+@Composable
 fun YouScreen(ui: FeedUiState, onContext: () -> Unit, onConnect: () -> Unit, onDelivery: () -> Unit, onSettings: () -> Unit, onData: () -> Unit, onSoftwareUpdates: (() -> Unit)? = null, onAppLock: () -> Unit = {}, onStarred: () -> Unit = {}, onInterests: (() -> Unit)? = null) {
     val state = ui.state ?: return
     ScreenContainer {
         ScreenTitle(stringResource(R.string.feed_you_title))
-        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(25.dp)) {
-            Row(Modifier.fillMaxWidth().padding(23.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Surface(color = MaterialTheme.colorScheme.surface, shape = CircleShape, modifier = Modifier.size(60.dp)) { Box(contentAlignment = Alignment.Center) { MeBotMark(Modifier.size(40.dp)) } }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(state.name.ifBlank { stringResource(R.string.app_name) }, style = MaterialTheme.typography.headlineSmall)
-                    Text(state.region.ifBlank { stringResource(R.string.feed_context_summary) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
+        PreferenceHeading(R.string.reading_preferences_label)
+        Column {
+            FeedSettingsRow(Icons.Outlined.PersonOutline, stringResource(R.string.preferences_title_083),
+                listOf(state.name, state.region).filter(String::isNotBlank).joinToString(" · ")
+                    .ifBlank { stringResource(R.string.preferences_body_083) }, onContext, testTag = "you-context")
+            onInterests?.let { FeedSettingsRow(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.personal_interests_edit_099),
+                stringResource(R.string.personal_interests_edit_body_099), it, testTag = "you-personal-interests") }
+            FeedSettingsRow(Icons.Outlined.StarOutline, stringResource(R.string.starred_settings_092), stringResource(R.string.starred_summary_092), onClick = onStarred)
         }
-        FeedSettingsRow(Icons.Outlined.PersonOutline, stringResource(R.string.preferences_title_083), stringResource(R.string.preferences_body_083), onContext,
-            testTag = "you-context")
-        onInterests?.let { FeedSettingsRow(Icons.Outlined.Tune, stringResource(R.string.personal_interests_edit_099),
-            stringResource(R.string.personal_interests_edit_body_099), it, testTag = "you-personal-interests") }
-        FeedSettingsRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.feed_connection),
-            if (ui.connected && state.connection.mode == "chatgpt") stringResource(R.string.chatgpt_using_plan)
-            else if (ui.connected) "${stringResource(R.string.feed_connected)} · ${state.connection.model}" else stringResource(R.string.feed_not_connected), onConnect)
-        FeedSettingsRow(Icons.Outlined.NotificationsNone, stringResource(R.string.feed_delivery),
-            if (state.backgroundEnabled || state.notifications) stringResource(R.string.feed_delivery_on, state.refreshHours) else stringResource(R.string.feed_delivery_off), onDelivery)
-        onSoftwareUpdates?.let { FeedSettingsRow(Icons.Outlined.SystemUpdate, stringResource(R.string.software_updates), stringResource(R.string.update_card_body), it) }
-        FeedSettingsRow(Icons.Outlined.StarOutline, stringResource(R.string.starred_settings_092), stringResource(R.string.starred_summary_092), onClick = onStarred)
-        FeedSettingsRow(Icons.Outlined.Palette, stringResource(R.string.personalization_092), stringResource(R.string.personalization_summary_092), onClick = onSettings)
-        FeedSettingsRow(Icons.Outlined.FolderOpen, stringResource(R.string.feed_data), stringResource(R.string.settings_data_summary_091), onClick = onData)
+        PreferenceHeading(R.string.app_preferences_label)
+        Column {
+            FeedSettingsRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.feed_connection),
+                if (ui.connected && state.connection.mode == "chatgpt") stringResource(R.string.chatgpt_using_plan)
+                else if (ui.connected) "${stringResource(R.string.feed_connected)} · ${state.connection.model}" else stringResource(R.string.feed_not_connected), onConnect)
+            FeedSettingsRow(Icons.Outlined.NotificationsNone, stringResource(R.string.feed_delivery),
+                if (state.backgroundEnabled || state.notifications) stringResource(R.string.feed_delivery_on, state.refreshHours) else stringResource(R.string.feed_delivery_off), onDelivery)
+            onSoftwareUpdates?.let { FeedSettingsRow(Icons.Outlined.SystemUpdate, stringResource(R.string.software_updates), stringResource(R.string.update_card_body), it) }
+            FeedSettingsRow(Icons.Outlined.Palette, stringResource(R.string.personalization_092), stringResource(R.string.personalization_summary_092), onClick = onSettings)
+        }
+        PreferenceHeading(R.string.privacy_preferences_label)
+        Column {
+            FeedSettingsRow(Icons.Outlined.Lock, stringResource(R.string.app_lock_title), onClick = onAppLock, testTag = "you-app-lock")
+            FeedSettingsRow(Icons.Outlined.FolderOpen, stringResource(R.string.feed_data), stringResource(R.string.settings_data_summary_091), onClick = onData)
+        }
         Text(stringResource(R.string.feed_about, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
     }
@@ -164,33 +216,35 @@ fun ContextScreen(ui: FeedUiState, vm: FeedViewModel, onImportContext: () -> Uni
             Setup099NextFeedAction(Setup099Logic.hasConfirmedContext(state.context), onStartSetupFeed,
                 errorCode = ui.error, onDismissError = vm::clearMessage)
         }
-        FeedSettingsRow(Icons.Outlined.FileUpload, stringResource(R.string.context_import_title_092),
-            stringResource(R.string.context_import_entry_092), onImportContext,
-            enabled = canEdit && !pending, testTag = "context-import-entry")
+        PreferenceHeading(R.string.reading_preferences_label)
         onInterests?.let { openTopics ->
             val localInterest = entries.firstOrNull { it.id == PERSONAL_INTEREST_NOTE_ID }
             val baselineInterest = runCatching { FeedJson.decodeFromString<List<ContextEntry>>(savedContextJson) }
                 .getOrDefault(emptyList()).firstOrNull { it.id == PERSONAL_INTEREST_NOTE_ID }
             val handoff = localInterest?.text ?: if (baselineInterest != null) "" else null
-            FeedSettingsRow(Icons.Outlined.Tune, stringResource(R.string.personal_interests_edit_099),
+            FeedSettingsRow(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.personal_interests_edit_099),
                 stringResource(R.string.personal_interests_edit_body_099), onClick = {
                     interestHandoffText = handoff
                     interestHandoffPending = handoff != null
                     openTopics(handoff)
                 }, enabled = canEdit && !pending, testTag = "context-personal-interests")
         }
-        AppCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.LocationOn, null)
-                Text(stringResource(R.string.context_location_092), style = MaterialTheme.typography.titleMedium)
+        Column {
+            PreferenceField(Icons.Outlined.LocationOn, stringResource(R.string.feed_region), region, "context-region", canEdit) {
+                region = it.take(100)
             }
-            OutlinedTextField(region, { region = it.take(100) }, label = { Text(stringResource(R.string.feed_region)) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("context-region"), shape = RoundedCornerShape(16.dp), enabled = canEdit)
-            OutlinedTextField(timezone, { timezone = it.take(80); localError = false }, label = { Text(stringResource(R.string.feed_timezone)) },
-                isError = timezoneInvalid, supportingText = { if (timezoneInvalid) Text(stringResource(R.string.profile_timezone_invalid_085)) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("context-timezone"), shape = RoundedCornerShape(16.dp), enabled = canEdit)
+            PreferenceField(Icons.Outlined.Schedule, stringResource(R.string.feed_timezone), timezone, "context-timezone", canEdit,
+                message = if (timezoneInvalid) stringResource(R.string.profile_timezone_invalid_085) else null) {
+                timezone = it.take(80); localError = false
+            }
         }
-        OutlinedTextField(name, { name = it.take(80) }, label = { Text(stringResource(R.string.feed_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("context-name"), shape = RoundedCornerShape(16.dp), enabled = canEdit)
+        PreferenceHeading(R.string.personal_details_label)
+        FeedSettingsRow(Icons.Outlined.FileUpload, stringResource(R.string.context_import_title_092),
+            stringResource(R.string.context_import_entry_092), onImportContext,
+            enabled = canEdit && !pending, testTag = "context-import-entry")
+        PreferenceField(Icons.Outlined.PersonOutline, stringResource(R.string.feed_name), name, "context-name", canEdit) {
+            name = it.take(80)
+        }
         val primary = entries.find { it.id == primaryId }
         val legacy = entries.filterNot { it.id == primaryId }
         val firstNoteId = legacy.firstOrNull { it.text.isNotBlank() }?.id
@@ -223,7 +277,7 @@ fun ContextScreen(ui: FeedUiState, vm: FeedViewModel, onImportContext: () -> Uni
                 vm.clearMessage()
                 vm.saveContext(name.trim(), region.trim(), timezone.trim(), updated)
             }
-        }, enabled = canEdit && entries.none { it.text.length > 1000 || '\u0000' in it.text } && entries.find { it.id == primaryId }?.let { PersonalProfile085.valid(it.text) } != false, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag), shape = RoundedCornerShape(16.dp)) { Text(stringResource(R.string.profile_save_085)) }
+        }, enabled = canEdit && entries.none { it.text.length > 1000 || '\u0000' in it.text } && entries.find { it.id == primaryId }?.let { PersonalProfile085.valid(it.text) } != false, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(tag), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.profile_save_085)) }
         }
         saveDetails("context-save")
         if (localError) Text(stringResource(R.string.feed_context_invalid), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

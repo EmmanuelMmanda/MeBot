@@ -48,8 +48,8 @@ android {
     // Compact, separately installed preview: release runtime dependencies, test identity only.
     buildTypes.create("preview") {
         initWith(buildTypes.getByName("release"))
-        applicationIdSuffix = ".debug"
-        versionNameSuffix = "-preview"
+        applicationIdSuffix = ".portfolioqa"
+        versionNameSuffix = "-portfolio-qa"
         isDebuggable = false
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"

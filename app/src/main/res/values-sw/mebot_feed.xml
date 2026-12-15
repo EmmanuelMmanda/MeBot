@@ -29,7 +29,7 @@
     <string name="feed_personalized">Zimechaguliwa kwa ajili yako</string>
     <string name="feed_more_updates">Taarifa nyingine</string>
     <string name="feed_read">Soma taarifa</string>
-    <string name="feed_open_source">Fungua chanzo</string>
+    <string name="feed_open_source">Soma taarifa asili</string>
     <string name="feed_category_technology">Teknolojia</string>
     <string name="feed_category_ai">AI</string>
     <string name="feed_source">Chanzo</string>
@@ -176,13 +176,13 @@
     <string name="feed_zodiac_capricorn">Mbuzi</string>
     <string name="feed_zodiac_aquarius">Ndoo</string>
     <string name="feed_zodiac_pisces">Samaki</string>
-    <string name="feed_you_title">MeBot yako</string>
+    <string name="feed_you_title">Wasifu wako</string>
     <string name="feed_context">Maelezo yangu</string>
     <string name="feed_context_summary">MeBot hutumia haya kubinafsisha taarifa zako.</string>
     <string name="feed_context_body">Weka yanayofaa. Hariri vipaumbele vyako vinapobadilika.</string>
     <string name="feed_name">Jina</string>
     <string name="feed_region">Eneo</string>
-    <string name="feed_timezone">Ukanda wa saa</string>
+    <string name="feed_timezone">Saa za eneo</string>
     <string name="feed_context_entries">Unayopenda na vipaumbele</string>
     <string name="feed_context_entry_hint">Andika maelezo mafupi kwa kila mstari.</string>
     <string name="feed_context_entry">Dokezo %1$d</string>

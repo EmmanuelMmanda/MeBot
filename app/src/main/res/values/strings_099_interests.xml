@@ -9,8 +9,8 @@
     <string name="personal_interests_save_failed_099">These changes could not be saved. Your draft is still here; try again.</string>
     <string name="personal_interests_module_conflict_099">A saved custom module uses this built-in topic’s identifier. MeBot left it unchanged. Review Modules before choosing this topic again.</string>
     <string name="personal_interests_done_099">Done</string>
-    <string name="personal_interests_edit_099">Choose feed topics</string>
-    <string name="personal_interests_edit_body_099">Pick topics and add an optional note for those topics.</string>
+    <string name="personal_interests_edit_099">Topics</string>
+    <string name="personal_interests_edit_body_099">Choose subjects and add a note if you like.</string>
     <string name="context_import_interests_099">Choose feed topics</string>
     <string name="profile_replace_body_099_autosave">This replaces your current draft. The updated note is saved on this device after a short pause.</string>
 </resources>

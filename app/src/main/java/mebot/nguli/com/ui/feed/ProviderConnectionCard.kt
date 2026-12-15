@@ -55,16 +55,16 @@ internal fun ProviderConnectionCard(ui: FeedUiState, onConnect:(AiConnection,Str
             }
         }
         if(mode in setOf("compatible","service")) {
-            OutlinedTextField(endpoint,{endpoint=it.take(500);key="";invalid=false},label={Text(stringResource(R.string.provider_endpoint))},placeholder={Text(if(local)"https://your-server.example/v1" else "https://your-service.example")},singleLine=true,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().testTag("provider-endpoint"),enabled=enabled)
+            OutlinedTextField(endpoint,{endpoint=it.take(500);key="";invalid=false},label={Text(stringResource(R.string.provider_endpoint))},placeholder={Text(if(local)"https://your-server.example/v1" else "https://your-service.example")},singleLine=true,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().testTag("provider-endpoint"),enabled=enabled)
             if(local) Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Checkbox(localHttp,{localHttp=it;key=""},enabled=enabled,modifier=Modifier.testTag("provider-local-http"))
                 Text(stringResource(R.string.provider_http_consent),style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f).padding(top=8.dp))
             }
         }
         if(!local || !endpoint.startsWith("http://")) {
-            OutlinedTextField(key,{key=it.take(4096);invalid=false},label={Text(stringResource(if(local)R.string.provider_optional_key else if(mode=="service")R.string.feed_service_token else R.string.feed_key))},singleLine=true,visualTransformation=PasswordVisualTransformation(),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().testTag("connection-key"),enabled=enabled)
+            OutlinedTextField(key,{key=it.take(4096);invalid=false},label={Text(stringResource(if(local)R.string.provider_optional_key else if(mode=="service")R.string.feed_service_token else R.string.feed_key))},singleLine=true,visualTransformation=PasswordVisualTransformation(),shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().testTag("connection-key"),enabled=enabled)
         } else Text(stringResource(R.string.provider_no_http_key),style=MaterialTheme.typography.bodySmall)
-        OutlinedTextField(model,{model=it.take(128);invalid=false},label={Text(stringResource(R.string.feed_model))},singleLine=true,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().testTag("provider-model"),enabled=enabled)
+        OutlinedTextField(model,{model=it.take(128);invalid=false},label={Text(stringResource(R.string.feed_model))},singleLine=true,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().testTag("provider-model"),enabled=enabled)
         if(mode in AiProviders.alternatives) {
             TextButton(onClick={onModels(c.copy(model=model.ifBlank{"catalog"}),key.ifBlank{"local-no-key"});chooseModel=true},enabled=enabled && (!requiresKey||key.isNotBlank()||local),modifier=Modifier.testTag("provider-load-models")){Text(stringResource(R.string.provider_load_models))}
         }
@@ -73,7 +73,7 @@ internal fun ProviderConnectionCard(ui: FeedUiState, onConnect:(AiConnection,Str
             Text(stringResource(R.string.provider_web_note),style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f).padding(top=8.dp))
         }
         if(invalid)Text(stringResource(R.string.provider_invalid),color=MaterialTheme.colorScheme.error)
-        Button(onClick={invalid=runCatching{AiProviders.validate(c);require(local||key.isNotBlank())}.isFailure;if(!invalid){onConnect(c,key.ifBlank{"local-no-key"});key=""}},enabled=enabled && model.isNotBlank() && (local || key.isNotBlank()),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp).testTag("connection-connect"),shape=RoundedCornerShape(16.dp)){
+        Button(onClick={invalid=runCatching{AiProviders.validate(c);require(local||key.isNotBlank())}.isFailure;if(!invalid){onConnect(c,key.ifBlank{"local-no-key"});key=""}},enabled=enabled && model.isNotBlank() && (local || key.isNotBlank()),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp).testTag("connection-connect"),shape=MaterialTheme.shapes.medium){
             Text(stringResource(if(ui.connecting)R.string.feed_connecting else R.string.feed_check_connect))
         }
     }

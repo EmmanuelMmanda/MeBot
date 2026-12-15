@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chatgpt_connect_title">Tumia mpango wako wa ChatGPT</string>
-    <string name="chatgpt_connect_body">Taarifa na majibu yanayokufaa, kupitia mpango unaostahiki.</string>
+    <string name="chatgpt_connect_title">ChatGPT</string>
+    <string name="chatgpt_connect_body">Tumia mpango unaokubalika kuuliza maswali na kupata taarifa zinazokufaa.</string>
     <string name="chatgpt_continue">Endelea na ChatGPT</string>
     <string name="chatgpt_signin_note">Ingia kwa usalama kupitia kivinjari.</string>
     <string name="chatgpt_using_plan">Unatumia mpango wa ChatGPT</string>

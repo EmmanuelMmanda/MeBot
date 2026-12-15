@@ -1,6 +1,7 @@
 package mebot.nguli.com.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
@@ -36,7 +37,7 @@ fun ScreenContainer(modifier: Modifier = Modifier, scrollKey: String = "screen",
             modifier.widthIn(max = MeBotTokens.ContentWidth).fillMaxWidth()
                 .verticalScroll(rememberSaveable(scrollKey, saver = ScrollState.Saver) { ScrollState(0) }).imePadding()
                 .padding(horizontal = MeBotTokens.ScreenPadding, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp), content = content,
+            verticalArrangement = Arrangement.spacedBy(MeBotTokens.SpaceLg), content = content,
         )
     }
 }
@@ -72,8 +73,9 @@ fun AppCard(
     color: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier.fillMaxWidth(), color = color, shape = RoundedCornerShape(MeBotTokens.CardRadius)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Surface(modifier.fillMaxWidth(), color = color, shape = RoundedCornerShape(MeBotTokens.CardRadius),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(MeBotTokens.SpaceLg), verticalArrangement = Arrangement.spacedBy(MeBotTokens.SpaceMd), content = content)
     }
 }
 
@@ -125,7 +127,7 @@ fun SecondaryAction(text: String, onClick: () -> Unit) {
 
 @Composable
 fun FeatureIcon(icon: ImageVector, tint: Color, container: Color, modifier: Modifier = Modifier, size: Dp = 44.dp) {
-    Box(modifier.size(size).clip(RoundedCornerShape(15.dp)).background(container), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(RoundedCornerShape(MeBotTokens.ControlRadius)).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(size * .5f), tint = tint)
     }
 }
@@ -161,7 +163,7 @@ fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (key, label) ->
             FilterChip(selected == key, { onSelect(key) }, label = { Text(label) },
-                modifier = Modifier.heightIn(min = MeBotTokens.TouchTarget), shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.heightIn(min = MeBotTokens.TouchTarget), shape = RoundedCornerShape(MeBotTokens.ControlRadius),
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,

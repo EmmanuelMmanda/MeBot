@@ -35,7 +35,7 @@
     <string name="modules_categories_label">Browse by area</string>
     <string name="modules_optional_ai">Topics with AI need a connected provider. Your local tools work without it.</string>
     <string name="preferences_title_083">About you</string>
-    <string name="preferences_body_083">Share only what helps MeBot choose useful information. Every detail is optional.</string>
+    <string name="preferences_body_083">Choose what shapes your feed. All details are optional.</string>
     <string name="preferences_details_083">What should MeBot know?</string>
     <string name="preferences_import_083">Bring preferences from a file</string>
     <string name="preferences_help_083">Start with one detail. You choose which topics may use it. Do not add passwords or private account numbers.</string>
