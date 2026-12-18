@@ -16,8 +16,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mebot.nguli.com.R
@@ -58,13 +56,7 @@ object MeBotPalette {
     val current: FeatureColors @Composable get() = LocalFeatureColors.current
 }
 
-// The bundled font is variable; use its real weights, not a simulated bold face.
-@OptIn(ExperimentalTextApi::class)
-private val Figtree = FontFamily(
-    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
-        Font(R.font.figtree, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
-    }
-)
+private val Figtree = FontFamily(Font(R.font.figtree))
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, tracking: Float = 0f) =
     TextStyle(fontFamily = Figtree, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp)
 
@@ -72,9 +64,9 @@ private val MeBotTypography = Typography(
     displayLarge = type(64, 68, FontWeight.SemiBold, -2.5f),
     displayMedium = type(52, 58, FontWeight.SemiBold, -2f),
     displaySmall = type(40, 46, FontWeight.SemiBold, -1.4f),
-    headlineLarge = type(32, 38, FontWeight.Bold, -.9f),
-    headlineMedium = type(28, 34, FontWeight.Bold, -.7f),
-    headlineSmall = type(24, 30, FontWeight.Bold, -.5f),
+    headlineLarge = type(32, 38, FontWeight.SemiBold, -.9f),
+    headlineMedium = type(28, 34, FontWeight.SemiBold, -.7f),
+    headlineSmall = type(24, 30, FontWeight.SemiBold, -.5f),
     titleLarge = type(22, 28, FontWeight.SemiBold, -.35f),
     titleMedium = type(16, 22, FontWeight.SemiBold, -.15f),
     titleSmall = type(14, 20, FontWeight.SemiBold),

@@ -1013,7 +1013,7 @@ internal fun MeBotNavigation(page: String, onPage: (String) -> Unit) {
                         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val color = if (selectedPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             if (route == "ai") MeBotMark(Modifier.size(23.dp), color = color) else Icon(icon, null, Modifier.size(22.dp), tint = color)
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selectedPage) FontWeight.Bold else FontWeight.Medium, maxLines = 2,
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selectedPage) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
