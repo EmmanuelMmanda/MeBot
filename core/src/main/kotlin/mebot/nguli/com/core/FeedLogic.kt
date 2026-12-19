@@ -86,8 +86,7 @@ object FeedLogic {
         )
         val newsId = if (mixDefaultNews) state.modules.find(RegionalDefaults::isDefaultNews)?.id else null
         val newsById = ranked.filter { it.moduleId == newsId && it.kind == "news" && it.contentType == "article" && it.sourceUrl.isNotBlank() }
-            .associate { item -> item.id to NewsIdentity(source(item), item.sourceName.trim().lowercase(java.util.Locale.ROOT),
-                RecommendationPolicy.terms(item.title)) }
+            .associate { item -> item.id to NewsIdentity(NewsPublisher.from(item), RecommendationPolicy.terms(item.title)) }
         val seenNewsLinks = mutableSetOf<Pair<String, String>>()
         val queues = ranked.filter { it.id !in newsById || seenNewsLinks.add(it.moduleId to canonicalUrl(it.sourceUrl)) }
             .groupBy { it.moduleId }.mapValues { it.value.toMutableList() }.toMutableMap()
@@ -140,11 +139,11 @@ object FeedLogic {
         return result
     }
 
-    private data class NewsIdentity(val host: String, val publisher: String, val headline: Set<String>) {
+    private data class NewsIdentity(val publisher: NewsPublisher, val headline: Set<String>) {
         fun repeatCost(recent: ArrayDeque<NewsIdentity>): Int {
             var cost = 0
             for ((index, previous) in recent.withIndex()) {
-                if (host == previous.host || (publisher.isNotEmpty() && publisher == previous.publisher))
+                if (publisher.matches(previous.publisher))
                     cost += 5 + index
                 // Only defer near-identical headlines, never discard another publisher's perspective.
                 if (headline.size >= 4 && previous.headline.size >= 4) {

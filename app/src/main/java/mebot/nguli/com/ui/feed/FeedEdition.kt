@@ -200,7 +200,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
     // A Feed-tab tap belongs to the current filter, not to every saved filter page.
     var consumedTopRequest by rememberSaveable { mutableIntStateOf(returnToTopRequest) }
     pages.SaveableStateProvider(filter) {
-        var visibleCount by rememberSaveable { mutableIntStateOf(5) }
+        var visibleCount by rememberSaveable { mutableIntStateOf(FeedPaging.FIRST_PAGE_SIZE) }
         val listState = rememberLazyListState()
         val scope=rememberCoroutineScope()
         var acceptedIds by rememberSaveable { mutableStateOf(stories.map { it.id }) }
@@ -213,11 +213,12 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
         val defaultNews = enabled.find(RegionalDefaults::isDefaultNews)?.id
         val mixesNews = defaultNews != null && (filter == defaultNews ||
             (filter == "all" && stories.any { it.moduleId == defaultNews }))
-        LaunchedEffect(storyIds, atStart, mixesNews) {
-            acceptedIds = FeedPaging.refreshOrder(storyIds, acceptedIds, mixesNews, atStart)
+        LaunchedEffect(storyIds, mixesNews) {
+            // Only react to an edition change, not to someone returning to the top.
+            acceptedIds = FeedPaging.refreshOrder(stories, acceptedIds, defaultNews.takeIf { mixesNews },
+                atStart = atStart && visibleCount == FeedPaging.FIRST_PAGE_SIZE,
+                refreshingNews = ui.refreshing && (ui.refreshingModuleId == null || ui.refreshingModuleId == defaultNews))
         }
-        // Accept the merged ranking at the top rather than pinning whichever RSS call finished first.
-        // Once the reader scrolls, retain their position until they explicitly ask for new items.
         val presented=remember(stories,acceptedIds){FeedPaging.ordered(stories, acceptedIds)}
         val visible=remember(presented,visibleCount){presented.take(visibleCount)}
         val suggestionItem = if (filter == "today") personalTodaySelection.firstOrNull() ?: visible.firstOrNull() ?: weather

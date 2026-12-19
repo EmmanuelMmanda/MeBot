@@ -236,9 +236,10 @@ class MeBotEditionUiTest {
         assertEquals("item-later", topStory())
         compose.runOnIdle {
             val current = ui.value.state!!
-            ui.value = ui.value.copy(state = current.copy(items = current.items.map {
-                if (it.id == "p2") it.copy(relevance = 98) else it
-            }))
+            ui.value = ui.value.copy(refreshing = true, refreshingModuleId = news.id,
+                state = current.copy(items = current.items.map {
+                    if (it.id == "p2") it.copy(relevance = 98) else it
+                }))
         }
         compose.waitForIdle()
         assertEquals("item-p2", topStory()) // Same IDs, new ordering from relevance estimates.
@@ -251,6 +252,10 @@ class MeBotEditionUiTest {
         }
         compose.onNodeWithTag("item-p6").assertIsDisplayed()
         assertEquals(y.value, compose.onNodeWithTag("item-p6").getUnclippedBoundsInRoot().top.value, 1f)
+        // Going back to the top must not silently consume the new result.
+        compose.onNodeWithTag("feed-screen").performScrollToIndex(0)
+        compose.onNodeWithTag("feed-new-results").assertExists().performClick()
+        assertEquals("item-newest", topStory())
     }
 
     @Test fun filterPagesAndReadingPositionSurviveRestoreRefreshAndHiddenItems() {

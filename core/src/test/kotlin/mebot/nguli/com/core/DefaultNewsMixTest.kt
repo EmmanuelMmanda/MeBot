@@ -66,15 +66,39 @@ class DefaultNewsMixTest {
         assertEquals(regional.size, regional.distinctBy { java.net.URI(it.url).host }.size)
     }
 
-    @Test fun lateArrivalsAndSameIdReranksOnlyUpdateARestingDefaultFeed() {
-        val initial = listOf("old1","old2","old3")
-        val merged = listOf("old1","new","old2","old3")
-        val reordered = listOf("old2","old1","old3")
-        for (order in listOf(merged,reordered)) {
-            assertEquals(order, FeedPaging.refreshOrder(order,initial,mixedNews=true,atStart=true))
-            assertEquals(initial, FeedPaging.refreshOrder(order,initial,mixedNews=true,atStart=false))
-            assertEquals(initial, FeedPaging.refreshOrder(order,initial,mixedNews=false,atStart=true))
+    @Test fun onlyAnActualPublisherMixAutoRefreshesTheRestingOpeningPage() {
+        val prior = (1..7).map { item("p$it", "alpha", 78) }
+        val ids = prior.map { it.id }
+        val anotherPublisher = item("other", "beta", 82)
+        val incoming = listOf(anotherPublisher) + prior
+        assertEquals(incoming.map { it.id }, FeedPaging.refreshOrder(incoming, ids, news.id, atStart = true))
+        assertEquals(ids, FeedPaging.refreshOrder(incoming, ids, news.id, atStart = false, refreshingNews = true))
+        assertEquals(ids, FeedPaging.refreshOrder(incoming, ids, null, atStart = true, refreshingNews = true))
+        assertEquals(incoming.map { it.id }, FeedPaging.refreshOrder(incoming, emptyList(), news.id, atStart = false))
+
+        val sameSource = item("new", "alpha", 90)
+        val aliasForSamePublisher = sameSource.copy(sourceUrl = "https://alpha-mobile.example.org/new")
+        val anotherLabelForSameHost = sameSource.copy(sourceName = "Alpha on the web")
+        for (update in listOf(sameSource, aliasForSamePublisher, anotherLabelForSameHost)) {
+            assertEquals(ids, FeedPaging.refreshOrder(listOf(update) + prior, ids, news.id,
+                atStart = true, refreshingNews = true))
         }
+        // No poor placement to fix: both publishers already fit. Leave the new-item action intact.
+        assertEquals(ids.take(1), FeedPaging.refreshOrder(listOf(anotherPublisher, prior.first()), ids.take(1),
+            news.id, atStart = true))
+    }
+
+    @Test fun sameIdsFollowNewRelevanceOnlyDuringARefreshAtTheMixedOpening() {
+        val first = item("first", "alpha", 82)
+        val second = item("second", "beta", 83)
+        val ids = listOf(first.id, second.id)
+        val reranked = listOf(second, first)
+        assertEquals(ids, FeedPaging.refreshOrder(reranked, ids, news.id, atStart = true))
+        assertEquals(ids, FeedPaging.refreshOrder(reranked, ids, news.id, atStart = false, refreshingNews = true))
+        assertEquals(reranked.map { it.id }, FeedPaging.refreshOrder(reranked, ids, news.id, atStart = true, refreshingNews = true))
+    }
+
+    @Test fun acceptingNewResultsKeepsTheBalancedTail() {
         val articles = listOf("a","b","c","d","e").map { item(it,it,75) }
         assertEquals(listOf("b","a","c","d","e"), FeedPaging.acceptNew(articles,listOf("a","c"),mixedNews=true))
     }

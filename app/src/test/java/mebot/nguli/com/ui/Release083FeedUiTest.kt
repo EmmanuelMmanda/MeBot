@@ -7,6 +7,8 @@ import android.view.PixelCopy
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -149,6 +151,9 @@ class Release083FeedUiTest {
         compose.runOnIdle { state.value = state.value.copy(items=state.value.items+story("new","Fresh development")) }
         compose.onNodeWithTag("feed-screen").performScrollToNode(hasTestTag("feed-new-results"))
         compose.onNodeWithTag("feed-new-results").performClick()
+        compose.onNodeWithTag("feed-screen").performScrollToIndex(0)
+        val story = SemanticsMatcher("Visible story") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("item-") == true }
+        assertEquals("item-new", compose.onAllNodes(story).fetchSemanticsNodes().first().config.getOrNull(SemanticsProperties.TestTag))
         compose.onNodeWithTag("feed-screen").performScrollToNode(hasTestTag("item-new"))
         compose.onNodeWithTag("item-new").assertIsDisplayed()
         compose.onNodeWithTag("feed-new-results").assertDoesNotExist()
