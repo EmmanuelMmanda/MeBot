@@ -1,0 +1,131 @@
+name: Stage signed MeBot 0.10.4
+on:
+  push:
+    branches: [release/stage-v0.10.4]
+    paths: [.github/workflows/stage-v0104.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mebot-stage-0.10.4
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'EmmanuelMmanda/MeBot' && github.ref == 'refs/heads/release/stage-v0.10.4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SOURCE: 2804ab6dc304fb4a092c67f4605d2b8ede47d015
+      BUILT: e243380ba6b78449cdb34a21bf5a1d259c9126f0
+      TREE: 1dab7f32618ebe3577e8f7d7f9e93f9b608452ca
+      SOURCE_RUN: '50402643057'
+      CERT: c665c578ecf64f33541670d94f099ee435db1e55790395ff0339f2bdf231d007
+    steps:
+      # No project code is checked out or executed on this signing runner. The key is
+      # available only to the signing step; only the specified APK and public metadata leave.
+      - name: Pin successful exact-source unsigned build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for i in $(seq 1 85); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > build.json
+            jq -e --arg source "$SOURCE" '.head_sha==$source and .repository.full_name=="EmmanuelMmanda/MeBot" and .event=="pull_request" and .path==".github/workflows/android.yml"' build.json >/dev/null
+            if [[ "$(jq -r .status build.json)" == completed ]]; then break; fi
+            sleep 20
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' build.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE" | jq -e --arg tree "$TREE" '.tree.sha==$tree' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/commits/$BUILT" | jq -e --arg tree "$TREE" --arg source "$SOURCE" '.tree.sha==$tree and any(.parents[]; .sha==$source)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" > artifacts.json
+          id="$(jq -er --arg name "MeBot-unsigned-$BUILT" '[.artifacts[]|select(.name==$name and (.expired|not))]|if length==1 then .[0].id else error("unique exact-source artifact required") end' artifacts.json)"
+          digest="$(jq -er --argjson id "$id" '.artifacts[]|select(.id==$id)|.digest|select(test("^sha256:[0-9a-f]{64}$"))' artifacts.json)"
+          test "$id" = "17272674888"
+          test "$digest" = "sha256:8bb75235309b3db194c4e642c585be8fc9dbb9c057800298a714842780c17e8b"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > ci.zip
+          printf '%s  ci.zip\n' "${digest#sha256:}" | sha256sum -c -
+          test "$(unzip -Z1 ci.zip)" = app-release-unsigned.apk
+          unzip -p ci.zip app-release-unsigned.apk > unsigned.apk
+          printf '%s  unsigned.apk\n' 'c94a04a8312c976e47d41b00e5a66375d2392e51aa2f6336280d896513326bc9' | sha256sum -c -
+          test "$(stat -c %s unsigned.apk)" = "20836126"
+          test "$(unzip -Z1 unsigned.apk | wc -l)" -eq 676
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging unsigned.apk > input-badging.txt
+          grep -Fq "package: name='mebot.nguli.com' versionCode='32' versionName='0.10.4'" input-badging.txt
+          ! grep -q application-debuggable input-badging.txt || exit 7
+      - name: Verify and sign the pinned release without exporting credentials
+        env:
+          STORE: ${{ secrets.MEBOT_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.MEBOT_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.MEBOT_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir signed
+          temp="$(mktemp -d)"
+          trap 'rm -f -- "$temp/store" "$temp/cert.der"; rmdir -- "$temp"' EXIT
+          printf %s "$STORE" | base64 -d > "$temp/store"
+          unset STORE
+          # Choose only the private entry matching the installed app's PUBLIC cert fingerprint.
+          match=""
+          while IFS= read -r alias; do
+            keytool -exportcert -alias "$alias" -keystore "$temp/store" -storepass:env STORE_PASS -file "$temp/cert.der" >/dev/null 2>&1
+            candidate="$(sha256sum "$temp/cert.der" | cut -d ' ' -f1)"
+            if [[ "$candidate" == "$CERT" ]]; then test -z "$match"; match="$alias"; fi
+          done < <(keytool -J-Duser.language=en -list -v -keystore "$temp/store" -storepass:env STORE_PASS | sed -n 's/^Alias name: //p')
+          if [[ -z "$match" ]]; then echo 'Configured signer does not match installed version 0.10.1. No APK signed or uploaded.'; exit 5; fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" sign --ks "$temp/store" --ks-key-alias "$match" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --v2-signing-enabled true --v3-signing-enabled true --out signed/mebot-0.10.4.apk unsigned.apk
+      - name: Certify package identity, alignment and updater metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/signed"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk=mebot-0.10.4.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signer.txt"
+          grep -Fqx "Signer #1 certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/signer.txt"
+          grep -Fqx "Number of signers: 1" "$RUNNER_TEMP/signer.txt"
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/signer.txt"
+          grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$RUNNER_TEMP/signer.txt"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='mebot.nguli.com' versionCode='32' versionName='0.10.4'" "$RUNNER_TEMP/badging.txt"
+          grep -Fqx "sdkVersion:'26'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt" || exit 7
+          python - <<'PY'
+          import hashlib,json,os,zipfile
+          from pathlib import Path
+          apk=Path('mebot-0.10.4.apk')
+          def app_entries(p):
+              with zipfile.ZipFile(p) as z:
+                  return {n:hashlib.sha256(z.read(n)).digest() for n in z.namelist() if not (n.startswith('META-INF/') and n.upper().endswith(('.SF','.RSA','.DSA','.EC','/MANIFEST.MF')))}
+          assert app_entries(apk)==app_entries(Path(os.environ['RUNNER_TEMP'])/'unsigned.apk')
+          size=apk.stat().st_size
+          assert 0<size<=100*1024*1024
+          data={'applicationId':'mebot.nguli.com','version':'0.10.4','versionCode':32,'minimumSdk':26,'signerCertificateSha256':os.environ['CERT'],'sourceCommit':os.environ['SOURCE'],'assets':[{'name':apk.name,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'bytes':size}]}
+          Path('release-metadata.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
+          PY
+          sha256sum "$apk" release-metadata.json > SHA256SUMS.txt
+      - name: Seal the staged package for isolated original-signature upgrade verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          printf '%s' 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVQekNDQXFlZ0F3SUJBZ0lVSG9RMkN0aWtSOVdnQ01QbXk5aHJCeHJ6TExZd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0x6RXRNQ3NHQTFVRUF3d2tUV1ZDVDFRZ1luVnBiR1FnTXpJZ2NISnBkbUYwWlNCMFpYTjBJSFJ5WVc1egpabVZ5TUI0WERUSTJNVEl4T1RBeU1ERXlOVm9YRFRJMk1USXlNVEF5TURFeU5Wb3dMekV0TUNzR0ExVUVBd3drClRXVkNUMVFnWW5WcGJHUWdNeklnY0hKcGRtRjBaU0IwWlhOMElIUnlZVzV6Wm1WeU1JSUJvakFOQmdrcWhraUcKOXcwQkFRRUZBQU9DQVk4QU1JSUJpZ0tDQVlFQXFwVGFNVUxrVm52SnRONVZLd2ZsQzBrRjU5aVh0MlVxOVZDcgo1WkN0Q3RWZFBmZWYzdmxRVFU1enhJUSsrR0pzLzZxWlg5cTdWZmJ5c3N6bldmdk4zVXoybm93bUs0a1l4QTAvCkhqQW12U0RVZGFQNGJDRkxyREIvY3NMbmVIbDFOeW9ELzFyQmdkWFQ0MktpYk0weEJvZkRiOXI4Y2NVYlBZcmsKWjdPWS9ML0Y2Y0xjYkVPN00vNkZCMDFMRkM2VHhEMjRYajltaEMxYXBDZkxEaVNpdVdLa0M2MG5BU0Q4OG5IQQpPMTE5MEFxWHpsSjFyZ1Q3NEFnSmxHZGlLVVZ1NWxtYTVNL3pVQVhIUUpOQ0ovMU0vdEJYSCtUZS9XVFR2cGF4CjE5N0R4SVR2MS94V1ZmWlNnT2prWnhCTUlYNTcvMmhSV2tvaHNhMmRpZWNaWkVXSVhqamlRR09UT1hmRFdxSFEKRFB4SmpOWG1OMU1qbTEvejE1aHkyclZXMWNkb1pnTjM0aGk2c3owQVNKZ2pqVWNFaWZyTksxemxzeDNQcGZ6UAppc2xrcUtDc2hkbzlmTzg3NjB1bXRDaFpXaWNaZmgrL0RxSStFLzNBc2ppeXRieW1YTEpZSUpId3dGQUFVR0JmCnF3bmxoM2lHWkI0QmhhbkMxbm9udTJHUVdML1ZBZ01CQUFHalV6QlJNQjBHQTFVZERnUVdCQlJ1MjJhMnNhYmIKS1V6TWF0UDFTU0I4NU55cGF6QWZCZ05WSFNNRUdEQVdnQlJ1MjJhMnNhYmJLVXpNYXRQMVNTQjg1TnlwYXpBUApCZ05WSFJNQkFmOEVCVEFEQVFIL01BMEdDU3FHU0liM0RRRUJDd1VBQTRJQmdRQWp2NG91NkxyNkpBSFl1dm44CnJqM1Q5eFNVb0d1RjlQaWg1cmVBVG54dUhlYlUzcDFldlRESE9LY0gwLzVNcnNxUEFvcnc0U3VZUFFmS2JmMkoKK3k5WWlhenFOZ01yZmkzQ2tnVlRPM3ZnZFNLT1MzaVZkdWVRYkt2ejNFWWFmQng3N3NSVXZYUTlDZExZSm9DdApnbG9veTU2cTgxOWI5U3BUTEZOalBjRnozdkRNaUxyN0RLYWRETzBWMEVSeEdJNEgzaFdEdXVFb0E4akZwVnZjClJ3OXlRRmExV2NCa0NSVWU1RHcrZTVOVm5DT2Y2Wm8vZUZUUncxa3hMNFl5a2VZTGpTdDcrR0xUeVFHem5RL2kKRTZXSG5RN0dzeVhOT0Q2Z1pIMWZnV280bFF1NFlaM0FGQnFHamFLUHRkZkVXcHk0UThFSXhTOHB5ZG9CTlltRQpPSm5rbHI1VXkxaHdUeTJFaHBjMytrci9kUkdIRkxoQzd6a01HdlA5S3pKOVF2L3VIN3FETi95RWJhS0FBN0VOCnpNNHFmMWpROTRKLzFtL0U1YzQwQWJSWXV1N2tGMzlIdzZ6cjFQYW1CWWVHYUw3Sm1KQmp4Y1NDaEtEeGJTSzgKODI2aEJaSVQ2VXkxZ2tyVWFHa2JyYUF0TFlub0d1TjNWeWtuK1Y4SU0rMGtDdXc9Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K' | base64 -d > stage-recipient.pem
+          cd signed
+          zip -q ../mebot-032-stage.zip mebot-0.10.4.apk release-metadata.json SHA256SUMS.txt
+          cd ..
+          openssl cms -encrypt -binary -aes-256-gcm -in mebot-032-stage.zip -outform DER -out MeBot-032-stage.cms -recip stage-recipient.pem -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256
+          test -s MeBot-032-stage.cms
+      - name: Stage encrypted output only (no publishing)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MeBot-032-stage-encrypted
+          path: ${{ runner.temp }}/MeBot-032-stage.cms
+          retention-days: 2
+          if-no-files-found: error
