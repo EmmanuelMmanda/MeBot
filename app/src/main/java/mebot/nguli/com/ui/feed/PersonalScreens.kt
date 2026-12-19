@@ -403,8 +403,8 @@ internal fun mergeContextDraft099(
 }
 
 @Composable
-fun DeliveryScreen(ui: FeedUiState, vm: FeedViewModel, onDone: () -> Unit, onConnection: (() -> Unit)? = null) =
-    DeliveryPreferencesScreen(ui, vm, onDone, onConnection)
+fun DeliveryScreen(ui: FeedUiState, vm: FeedViewModel, onConnection: (() -> Unit)? = null) =
+    DeliveryPreferencesScreen(ui, vm, onConnection)
 
 @Composable
 fun FeedDataScreen(ui: FeedUiState, vm: FeedViewModel, onLocalData: () -> Unit) {

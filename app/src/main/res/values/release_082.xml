@@ -47,4 +47,7 @@
     <string name="starter_copy">Copy starter prompt</string>
     <string name="starter_paste_hint">Paste this in your preferred assistant. Review its JSON here before importing.</string>
     <string name="tools_step_preview_title">Choose what you need</string>
+    <string name="background_hour_range">Enter %1$d–%2$d. Last valid choice: %3$d.</string>
+    <string name="background_write_retry">The last change was not saved. Try changing that setting again.</string>
+    <string name="background_schedule_retry">Your settings are saved. Android could not update the schedule.</string>
 </resources>

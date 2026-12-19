@@ -61,11 +61,67 @@ object StarredStories {
     }
 }
 
-/** Pure presentation policy prevents a new-items action from keeping the old leading rows. */
+/** A publisher can serve articles from more than one hostname. */
+internal data class NewsPublisher(val host: String, val name: String) {
+    fun matches(other: NewsPublisher): Boolean =
+        (host.isNotEmpty() && host == other.host) || (name.isNotEmpty() && name == other.name)
+
+    companion object {
+        fun from(item: FeedItem): NewsPublisher {
+            val host = runCatching { java.net.URI(item.sourceUrl).host }.getOrNull()
+                ?.lowercase(java.util.Locale.ROOT)?.removePrefix("www.").orEmpty()
+            return NewsPublisher(host, item.sourceName.trim().lowercase(java.util.Locale.ROOT))
+        }
+    }
+}
+
+/** Keeps ordinary updates available to accept without replacing the story someone is reading. */
 object FeedPaging {
-    fun acceptNew(stories: List<FeedItem>, acceptedIds: List<String>): List<String> {
+    const val FIRST_PAGE_SIZE = 5
+
+    fun refreshOrder(
+        ranked: List<FeedItem>,
+        acceptedIds: List<String>,
+        defaultNewsId: String?,
+        atStart: Boolean,
+        refreshingNews: Boolean = false,
+    ): List<String> {
+        val ids = ranked.map { it.id }
+        if (acceptedIds.isEmpty()) return ids
+        if (defaultNewsId == null || !atStart || ids == acceptedIds) return acceptedIds
+
+        fun publishers(firstPage: List<FeedItem>): Int {
+            val distinct = mutableListOf<NewsPublisher>()
+            firstPage.take(FIRST_PAGE_SIZE)
+                .filter { it.moduleId == defaultNewsId && it.kind == "news" && it.contentType == "article" && it.sourceUrl.isNotBlank() }
+                .forEach { item ->
+                    val publisher = NewsPublisher.from(item)
+                    if ((publisher.host.isNotEmpty() || publisher.name.isNotEmpty()) && distinct.none(publisher::matches))
+                        distinct += publisher
+                }
+            return distinct.size
+        }
+
+        val seen = acceptedIds.toSet()
+        val openingSpread = publishers(ranked)
+        val pending = ranked.filterNot { it.id in seen }
+        // Late publishers can rescue an opening dominated by a fast source, even if the
+        // refresh-complete signal arrives in the same frame. Ordinary updates keep the banner.
+        if (pending.any { it.moduleId == defaultNewsId } && openingSpread > publishers(ordered(ranked, acceptedIds)))
+            return ids
+        // During an active News refresh, a new estimate can reorder the already mixed page.
+        if (pending.isEmpty() && refreshingNews && openingSpread > 1 && ids.size == seen.size) return ids
+        return acceptedIds
+    }
+
+    fun acceptNew(stories: List<FeedItem>, acceptedIds: List<String>, mixedNews: Boolean = false): List<String> {
         val ids = stories.map { it.id }
-        return ids.filterNot { it in acceptedIds } + ids.filter { it in acceptedIds }
+        val accepted = acceptedIds.toSet()
+        if (mixedNews) {
+            val firstNew = ids.firstOrNull { it !in accepted } ?: return ids
+            return listOf(firstNew) + ids.filterNot { it == firstNew }
+        }
+        return ids.filterNot { it in accepted } + ids.filter { it in accepted }
     }
     fun ordered(stories: List<FeedItem>, acceptedIds: List<String>): List<FeedItem> {
         val byId = stories.associateBy { it.id }

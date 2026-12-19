@@ -172,7 +172,8 @@ fun ModuleEditor(module: FeedModule, ui: FeedUiState, isNew: Boolean, onSave: (F
     onSavePersonalized: ((FeedModule, Set<String>) -> Unit)? = null, onOpenItem: ((String) -> Unit)? = null) {
     var title by rememberSaveable(module.id) { mutableStateOf(module.title) }
     var topic by rememberSaveable(module.id) { mutableStateOf(module.query) }
-    var sourceText by rememberSaveable(module.id) { mutableStateOf(module.sources.joinToString("\n") { it.url }) }
+    val visibleSources = ui.state?.let { RegionalDefaults.sources(it, module, ui.appLanguage) } ?: module.sources
+    var sourceText by rememberSaveable(module.id) { mutableStateOf(visibleSources.joinToString("\n") { it.url }) }
     var enabled by rememberSaveable(module.id) { mutableStateOf(isNew || module.enabled) }
     var alerts by rememberSaveable(module.id) { mutableStateOf(module.alerts) }
     var sign by rememberSaveable(module.id) { mutableStateOf(module.zodiacSign.lowercase(Locale.ROOT)) }
@@ -338,7 +339,8 @@ fun ModuleEditor(module: FeedModule, ui: FeedUiState, isNew: Boolean, onSave: (F
             if (localError == null) {
                 val candidate = module.copy(title = title.trim(), query = topic.trim(), enabled = enabled, alerts = alerts,
                     zodiacSign = sign, preferences = preferences.mapValues { it.value.trim() }.filterValues { it.isNotBlank() },
-                    sources = urls.map { url -> module.sources.find { it.url == url } ?: FeedSource(URI(url).host.removePrefix("www.").take(80), url) })
+                    sources = if (urls == visibleSources.map { it.url }) module.sources else urls.map { url ->
+                        visibleSources.find { it.url == url } ?: FeedSource(URI(url).host.removePrefix("www.").take(80), url) })
                 pendingJson = Json.encodeToString(candidate)
                 if (onSavePersonalized != null) {
                     val selected = selectedNotes.filter { id -> availableNotes.any { it.id == id } }.toSet()

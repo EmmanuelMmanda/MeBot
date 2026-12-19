@@ -200,14 +200,25 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
     // A Feed-tab tap belongs to the current filter, not to every saved filter page.
     var consumedTopRequest by rememberSaveable { mutableIntStateOf(returnToTopRequest) }
     pages.SaveableStateProvider(filter) {
-        var visibleCount by rememberSaveable { mutableIntStateOf(5) }
+        var visibleCount by rememberSaveable { mutableIntStateOf(FeedPaging.FIRST_PAGE_SIZE) }
         val listState = rememberLazyListState()
         val scope=rememberCoroutineScope()
         var acceptedIds by rememberSaveable { mutableStateOf(stories.map { it.id }) }
         val hasScrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
-        val newIds=remember(stories,acceptedIds){stories.map{it.id}.filterNot{it in acceptedIds}}
-        LaunchedEffect(stories.map{it.id}) { if (acceptedIds.isEmpty()) acceptedIds=stories.map{it.id} }
-        // While reading, retain current card order. New results are appended until the reader opts in.
+        val storyIds = remember(stories) { stories.map { it.id } }
+        val newIds = remember(storyIds, acceptedIds) { storyIds - acceptedIds.toSet() }
+        val atStart by remember { derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 && !listState.isScrollInProgress
+        } }
+        val defaultNews = enabled.find(RegionalDefaults::isDefaultNews)?.id
+        val mixesNews = defaultNews != null && (filter == defaultNews ||
+            (filter == "all" && stories.any { it.moduleId == defaultNews }))
+        LaunchedEffect(storyIds, mixesNews) {
+            // Only react to an edition change, not to someone returning to the top.
+            acceptedIds = FeedPaging.refreshOrder(stories, acceptedIds, defaultNews.takeIf { mixesNews },
+                atStart = atStart && visibleCount == FeedPaging.FIRST_PAGE_SIZE,
+                refreshingNews = ui.refreshing && (ui.refreshingModuleId == null || ui.refreshingModuleId == defaultNews))
+        }
         val presented=remember(stories,acceptedIds){FeedPaging.ordered(stories, acceptedIds)}
         val visible=remember(presented,visibleCount){presented.take(visibleCount)}
         val suggestionItem = if (filter == "today") personalTodaySelection.firstOrNull() ?: visible.firstOrNull() ?: weather
@@ -338,7 +349,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
                     }
                 }
                 if (newIds.isNotEmpty()) item(key="new-ready",contentType="notice") {
-                    FilledTonalButton(onClick={acceptedIds=FeedPaging.acceptNew(stories,acceptedIds);visibleCount=maxOf(5,newIds.size.coerceAtMost(10));scope.launch{listState.scrollToItem(1)}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("feed-new-results")) {
+                    FilledTonalButton(onClick={acceptedIds=FeedPaging.acceptNew(stories,acceptedIds,mixesNews);visibleCount=maxOf(5,newIds.size.coerceAtMost(10));scope.launch{listState.scrollToItem(1)}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("feed-new-results")) {
                         Text(stringResource(R.string.feed_new_items,newIds.size))
                     }
                 }

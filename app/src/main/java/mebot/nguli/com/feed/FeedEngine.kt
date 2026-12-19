@@ -392,7 +392,9 @@ open class FeedEngine(
                             item.id !in protectedIds && FeedLogic.safeUrl(item.sourceUrl) &&
                             (!AiRelevance094.isApplicable(stateBeforeDiscovery, item, now, candidateScope) ||
                                 !AiSuggestedInteractions095.isApplicable(stateBeforeDiscovery, item, now, languageCode)) }
-                        .sortedByDescending { it.fetchedAtMillis }.take(8).toList() else emptyList()
+                        .sortedByDescending { it.fetchedAtMillis }.toList().let { candidates ->
+                            FeedLogic.discoveryInputs(stateBeforeDiscovery, module, candidates, now, 8)
+                        } else emptyList()
                     val result = AiActivityRegistry.run(module.id, module.kind, "discovery") {
                         AiActivityRegistry.report("preparing", contextEntries = FeedLogic.scopedContext(reserved, module).size)
                         val response = provider.discover(reserved, discoveryModule, requestSecret, languageCode, candidateItems)

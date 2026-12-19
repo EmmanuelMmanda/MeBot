@@ -71,13 +71,16 @@ class FeedWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         catch (_: Exception) { Result.failure() }
     }
     companion object {
-        fun schedule(context: Context, state: FeedState) {
-            if (!state.backgroundEnabled && !state.notifications) { cancel(context); return }
+        suspend fun applySchedule(context: Context, state: FeedState) {
+            schedule(context, state).await()
+        }
+        fun schedule(context: Context, state: FeedState): Operation {
+            if (!state.backgroundEnabled && !state.notifications) return cancel(context)
             val request = PeriodicWorkRequestBuilder<FeedWorker>(state.refreshHours.toLong(), TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(if (state.backgroundWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresBatteryNotLow(state.backgroundBatteryNotLow).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("mebot-feed", ExistingPeriodicWorkPolicy.UPDATE, request)
+            return WorkManager.getInstance(context).enqueueUniquePeriodicWork("mebot-feed", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
-        fun cancel(context: Context) { WorkManager.getInstance(context).cancelUniqueWork("mebot-feed") }
+        fun cancel(context: Context): Operation = WorkManager.getInstance(context).cancelUniqueWork("mebot-feed")
     }
 }
