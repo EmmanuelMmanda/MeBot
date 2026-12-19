@@ -23,7 +23,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.work.testing.WorkManagerTestInitHelper
 import mebot.nguli.com.R
 import mebot.nguli.com.core.FeedState
-import mebot.nguli.com.core.RequestBudget
 import mebot.nguli.com.core.Settings
 import mebot.nguli.com.feed.FeedTestApplication
 import mebot.nguli.com.feed.FeedViewModel
@@ -32,7 +31,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -56,7 +54,7 @@ class MeBotDeliveryPreferencesUiTest {
     private val app get() = compose.activity.application as FeedTestApplication
     private var models = ViewModelStore()
     private val selected = mutableStateOf<FeedViewModel?>(null)
-    private var closed = 0
+    private val visible = mutableStateOf(true)
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -78,8 +76,8 @@ class MeBotDeliveryPreferencesUiTest {
         compose.onNodeWithTag("delivery-interval-12").performScrollTo().performClick()
         compose.onNodeWithTag("background-wifi").performScrollTo().assertIsOn().performClick()
         screenshot("mebot-0.8.2-background")
-        compose.onNodeWithTag("delivery-save").performScrollTo().performClick()
-        compose.waitUntil(10_000) { closed == 1 && !selected.value!!.ui.value.deliverySaving }
+        compose.onNodeWithTag("delivery-save").assertDoesNotExist()
+        awaitWrites()
         assertEquals(28, current().dailyRequestLimit)
         assertEquals(12, current().refreshHours)
         assertTrue(current().backgroundEnabled)
@@ -95,15 +93,16 @@ class MeBotDeliveryPreferencesUiTest {
         show()
         compose.onNodeWithTag("delivery-interval-custom").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("delivery-interval-input").performScrollTo().assertTextContains("2").performTextReplacement("0")
-        compose.onNodeWithTag("delivery-save").performScrollTo().performClick()
-        assertEquals(0, closed)
+        compose.onNodeWithTag("reading-notification-preview").performScrollTo().performClick()
+        awaitWrites()
+        assertFalse(current().readingPreferences.notificationPreview)
         assertEquals(2, current().refreshHours)
-        compose.onNodeWithText(compose.activity.getString(R.string.background_invalid)).assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.background_hour_range, 1, 24, 2)).assertExists()
         compose.onNodeWithTag("delivery-interval-input").performScrollTo().performTextReplacement("4")
         compose.onNodeWithTag("delivery-quiet-start").performScrollTo().performTextReplacement("9")
         compose.onNodeWithTag("delivery-quiet-end").performScrollTo().performTextReplacement("9")
-        compose.onNodeWithTag("delivery-save").performScrollTo().performClick()
-        compose.waitUntil(10_000) { closed == 1 && !selected.value!!.ui.value.deliverySaving }
+        compose.onNodeWithTag("delivery-save").assertDoesNotExist()
+        awaitWrites()
         assertEquals(4, current().refreshHours)
         assertEquals(12, current().dailyRequestLimit)
         assertEquals(9, current().requestsToday)
@@ -111,31 +110,71 @@ class MeBotDeliveryPreferencesUiTest {
         assertEquals(9, current().quietEndHour)
     }
 
-    @Test fun interruptedBackgroundSaveRestoresTheDraftWithoutClaimingSuccess() {
+    @Test fun invalidSecondDigitExplainsWhichIntervalWillBeUsedAfterBack() {
+        show()
+        compose.onNodeWithTag("delivery-interval-custom").performScrollTo().performClick()
+        val field = compose.onNodeWithTag("delivery-interval-input").performScrollTo()
+        field.performTextReplacement("2")
+        field.performTextReplacement("25")
+        awaitWrites()
+        compose.onNodeWithText(compose.activity.getString(R.string.background_hour_range, 1, 24, 2))
+            .performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { visible.value = false }
+        assertEquals(2, current().refreshHours)
+        compose.runOnIdle { visible.value = true }
+        compose.onNodeWithTag("delivery-interval-input").performScrollTo().assertTextContains("2")
+    }
+
+    @Test fun immediateBackAndFreshModelReopenTheLastOfRapidEditsWithoutSave() {
         show()
         compose.onNodeWithTag("delivery-interval-12").performScrollTo().performClick()
-        val paused=StandardTestDispatcher()
-        Dispatchers.setMain(paused)
-        compose.onNodeWithTag("delivery-save").performScrollTo().performClick()
-        assertTrue(selected.value!!.ui.value.deliverySaving)
-        compose.onNodeWithTag("delivery-save").assertIsNotEnabled()
-        restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithTag("delivery-save").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("delivery-interval-24").performScrollTo().performClick()
+        compose.onNodeWithTag("background-battery").performScrollTo().assertIsOn().performClick()
+        compose.runOnIdle { visible.value = false }
+        awaitWrites()
+        val fresh = ViewModelStore()
+        val reopened = model(fresh)
+        compose.waitUntil(10_000) { reopened.ui.value.state != null }
+        compose.runOnIdle { models.clear(); models = fresh; selected.value = reopened; visible.value = true }
+        compose.onNodeWithTag("delivery-interval-24").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("background-battery").performScrollTo().assertIsOff()
+        assertEquals(24, current().refreshHours)
+        assertFalse(current().backgroundBatteryNotLow)
+        assertEquals(28, current().dailyRequestLimit)
+    }
+
+    @Test fun freshModelFinishesAnInterruptedScheduleFromPersistedSettings() {
+        runBlocking { app.feedRepository.update { it.copy(backgroundEnabled = true, refreshHours = 12,
+            backgroundSchedulePending = true) } }
+        val fresh = ViewModelStore()
+        val reopened = model(fresh)
+        compose.waitUntil(10_000) { reopened.ui.value.state != null && !current().backgroundSchedulePending }
+        val scheduled = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("mebot-feed").get()
+        assertTrue(scheduled.any { !it.state.isFinished })
+        assertEquals(12, current().refreshHours)
+        fresh.clear()
+    }
+
+    @Test fun rejectedWriteRollsBackWithoutDroppingTheFollowingValidEdit() {
+        show()
+        val vm = selected.value!!
+        compose.runOnIdle {
+            vm.changeBackground { it.copy(hours = 25) } // Bypass the field to exercise repository rejection.
+            vm.changeBackground { it.copy(wifiOnly = false) }
+        }
+        awaitWrites()
         assertEquals(6, current().refreshHours)
-        compose.runOnIdle { models.clear() }
-        models=ViewModelStore()
-        val replacement=model(models)
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        paused.scheduler.runCurrent()
-        compose.waitUntil(10_000) { replacement.ui.value.state != null }
-        compose.runOnIdle { selected.value=replacement }
-        compose.onNodeWithTag("delivery-interval-12").performScrollTo().assertIsSelected().assertIsEnabled()
-        compose.onNodeWithTag("delivery-save").performScrollTo().assertIsEnabled()
-        assertEquals(0,closed)
-        compose.onNodeWithTag("delivery-save").performClick()
-        compose.waitUntil(10_000) { closed==1 && !replacement.ui.value.deliverySaving }
-        assertEquals(12,current().refreshHours)
-        assertEquals(28,current().dailyRequestLimit)
+        assertFalse(current().backgroundWifiOnly)
+        compose.onNodeWithText(compose.activity.getString(R.string.background_write_retry)).assertExists()
+        compose.onNodeWithTag("delivery-interval-6").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("delivery-interval-12").performScrollTo().performClick()
+        awaitWrites()
+        assertEquals(12, current().refreshHours)
+        compose.onNodeWithText(compose.activity.getString(R.string.background_write_retry)).assertDoesNotExist()
+    }
+
+    private fun awaitWrites() {
+        compose.waitUntil(10_000) { selected.value!!.ui.value.pendingBackground == null }
     }
 
     @Test @Config(qualifiers="sw-rTZ-w320dp-h800dp-xhdpi")
@@ -150,7 +189,7 @@ class MeBotDeliveryPreferencesUiTest {
         compose.onNodeWithTag("reading-auto-more").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("reading-notification-preview").performScrollTo().assertIsDisplayed()
         screenshot("mebot-0.8.3-reading-sw")
-        compose.onNodeWithTag("delivery-save").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("delivery-save").assertDoesNotExist()
     }
 
     @Test fun presentationChangesAreAtomicPersistedAndDoNotGrantBackgroundPermission() {
@@ -158,10 +197,8 @@ class MeBotDeliveryPreferencesUiTest {
         compose.onNodeWithTag("reading-auto-more").performScrollTo().assertIsOn()
         compose.onNodeWithTag("reading-notification-preview").performScrollTo()
         screenshot("mebot-0.8.3-reading")
-        compose.runOnIdle {
-            selected.value!!.saveReadingPreferences { it.copy(autoLoadMore = false) }
-            selected.value!!.saveReadingPreferences { it.copy(notificationPreview = false) }
-        }
+        compose.onNodeWithTag("reading-auto-more").performScrollTo().performClick()
+        compose.onNodeWithTag("reading-notification-preview").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             selected.value!!.ui.value.state?.readingPreferences?.let { !it.autoLoadMore && !it.notificationPreview } == true
         }
@@ -182,7 +219,7 @@ class MeBotDeliveryPreferencesUiTest {
             MeBotTheme(if (largeText) Settings(theme = "dark", language = "sw") else Settings()) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, if (largeText) 1.3f else 1f)) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        DeliveryPreferencesScreen(ui, vm, onDone = { closed++ })
+                        if (visible.value) DeliveryPreferencesScreen(ui, vm)
                     }
                 }
             }

@@ -909,7 +909,7 @@ private fun MeBotApp(ui: AppUiState, vm: MeBotViewModel, feedUi: FeedUiState, fe
                             }
                             page = "context"
                         })
-                        "delivery" -> DeliveryScreen(feedUi, feedVm, { page = deliveryReturn }, ::openConnection)
+                        "delivery" -> DeliveryScreen(feedUi, feedVm, ::openConnection)
                         "data" -> FeedDataScreen(feedUi, feedVm) { page = "settings" }
                         "app-lock" -> AppLockSettingsScreen((context.applicationContext as MeBotApplication).appLock, onBack = { page = appLockReturn }, showBack = false)
                         "starred-settings" -> StarredSettingsScreen(feedUi, feedVm, onBackground = { deliveryReturn = "starred-settings"; screenStates.removeState("delivery"); page = "delivery" }, onConnection = ::openConnection)

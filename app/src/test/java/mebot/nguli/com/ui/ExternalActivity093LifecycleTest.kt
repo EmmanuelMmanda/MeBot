@@ -108,6 +108,21 @@ class ExternalActivity093LifecycleTest {
         assertEquals("original", runBlocking { app.feedRepository.current() }.context.single().id)
     }
 
+    @Test fun systemBackFromBackgroundPersistsTheLastChoiceWithoutSave() {
+        ready()
+        val entry = compose.activity.getString(R.string.feed_delivery)
+        compose.onNodeWithText(entry).performScrollTo().performClick()
+        waitTag("delivery-enabled")
+        compose.onNodeWithTag("delivery-interval-12").performScrollTo().performClick()
+        compose.onNodeWithTag("delivery-interval-24").performScrollTo().performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(10_000) { runBlocking { app.feedRepository.current() }.refreshHours == 24 }
+        compose.onNodeWithText(entry).performScrollTo().performClick()
+        waitTag("delivery-enabled")
+        compose.onNodeWithTag("delivery-interval-24").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("delivery-save").assertDoesNotExist()
+    }
+
     @Test fun letMeKnowRealPermissionLaunchSurvivesSaveStopRecreationAndDenial() = permission(false)
     @Test @Config(qualifiers = "sw-rTZ-w411dp-h891dp-xhdpi")
     fun lockedLetMeKnowRealPermissionLaunchSurvivesSaveStopRecreationAndDenial() = permission(true, "sw")
@@ -128,7 +143,7 @@ class ExternalActivity093LifecycleTest {
         compose.onNodeWithTag("background-notifications").performScrollTo().assertIsEnabled().assertIsOff()
         compose.onNodeWithText(compose.activity.getString(R.string.feed_permission_denied)).assertExists()
         assertFalse(runBlocking { app.feedRepository.current() }.notifications)
-        // Denial is retryable; a subsequent granted result changes only the draft until Save.
+        // Denial is retryable; granting on retry persists immediately, without another action.
         val reportedActivity = compose.activity
         compose.activityRule.scenario.onActivity { assertSame("Compose must reference the current recreated Activity", it, reportedActivity) }
         val priorRequest = shadowOf(compose.activity).lastRequestedPermission
@@ -143,8 +158,7 @@ class ExternalActivity093LifecycleTest {
         }
         compose.onNodeWithTag("background-notifications").assertIsOn()
         capture("delivery-$language")
-        assertFalse(runBlocking { app.feedRepository.current() }.notifications)
-        compose.onNodeWithTag("delivery-save").performScrollTo().performClick()
+        compose.onNodeWithTag("delivery-save").assertDoesNotExist()
         compose.waitUntil(10_000) { runBlocking { app.feedRepository.current() }.notifications }
     }
 

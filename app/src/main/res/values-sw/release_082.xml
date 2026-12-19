@@ -47,4 +47,7 @@
     <string name="starter_copy">Nakili maelekezo ya kuanzia</string>
     <string name="starter_paste_hint">Bandika maelekezo haya kwenye msaidizi wako wa AI. Kagua JSON atakayokupa hapa kabla ya kuiingiza.</string>
     <string name="tools_step_preview_title">Chagua unavyohitaji</string>
+    <string name="background_hour_range">Weka namba kuanzia %1$d hadi %2$d. Chaguo la mwisho halali: %3$d.</string>
+    <string name="background_write_retry">Badiliko la mwisho halijahifadhiwa. Jaribu kubadilisha mpangilio huo tena.</string>
+    <string name="background_schedule_retry">Mipangilio imehifadhiwa, lakini Android haikuweza kusasisha ratiba.</string>
 </resources>

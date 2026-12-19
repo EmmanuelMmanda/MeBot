@@ -63,9 +63,18 @@ object StarredStories {
 
 /** Pure presentation policy prevents a new-items action from keeping the old leading rows. */
 object FeedPaging {
-    fun acceptNew(stories: List<FeedItem>, acceptedIds: List<String>): List<String> {
+    /** Apply a progressive refresh only to a resting mixed edition's first screen. */
+    fun refreshOrder(rankedIds: List<String>, acceptedIds: List<String>, mixedNews: Boolean, atStart: Boolean): List<String> =
+        if (acceptedIds.isEmpty() || (mixedNews && atStart)) rankedIds else acceptedIds
+
+    fun acceptNew(stories: List<FeedItem>, acceptedIds: List<String>, mixedNews: Boolean = false): List<String> {
         val ids = stories.map { it.id }
-        return ids.filterNot { it in acceptedIds } + ids.filter { it in acceptedIds }
+        val accepted = acceptedIds.toSet()
+        if (mixedNews) {
+            val firstNew = ids.firstOrNull { it !in accepted } ?: return ids
+            return listOf(firstNew) + ids.filterNot { it == firstNew }
+        }
+        return ids.filterNot { it in accepted } + ids.filter { it in accepted }
     }
     fun ordered(stories: List<FeedItem>, acceptedIds: List<String>): List<FeedItem> {
         val byId = stories.associateBy { it.id }

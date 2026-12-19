@@ -11,6 +11,7 @@ import mebot.nguli.com.R
 import mebot.nguli.com.core.*
 import mebot.nguli.com.feed.auth.ChatGptAuthException
 import mebot.nguli.com.feed.auth.ChatGptAuthState
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -97,6 +98,8 @@ data class FeedUiState(
     val suggestionGeneration: SuggestionGenerationState097? = null,
     val contextSaving: Boolean = false,
     val deliverySaving: Boolean = false,
+    val pendingBackground: BackgroundSettings? = null,
+    val backgroundError: String? = null,
     val moduleSavingId: String? = null,
     val importWorking: Boolean = false,
     val importPreview: FeedImportPreview? = null,
@@ -219,6 +222,10 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
         const val SELECTION_BLOCKED = "blocked"
     }
 
+    private val backgroundEdits = ArrayDeque<(BackgroundSettings) -> BackgroundSettings>()
+    private var backgroundWriter: Job? = null
+    private var checkedBackgroundJournal = false
+
     init {
         viewModelScope.launch {
             app.appLock.state.collect { protection ->
@@ -266,6 +273,10 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
                             chatGpt = auth.copy(activeAccountId = selected),
                             error = it.error ?: authError.takeIf { state.connection.mode == "chatgpt" && auth.accounts.isEmpty() }
                                 ?: state.aiPauseCode.takeIf { code -> code.isNotBlank() }) }
+                        if (!checkedBackgroundJournal) {
+                            checkedBackgroundJournal = true
+                            if (state.backgroundSchedulePending) enqueueBackground({ it }, retry = true)
+                        }
                         restoreConversationSelection(state)
                     }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -903,11 +914,6 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
         }
     }
 
-    fun savePrefetchBatches(batches: Int) = work {
-        require(batches in 1..3)
-        repository.update { it.copy(prefetchBatches = batches) }
-    }
-
     fun configureOnboarding(kinds: Set<String>, region: String, interests: String, onDone: (Boolean) -> Unit) = work {
         var succeeded = false
         try {
@@ -1014,9 +1020,6 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
     }
     fun configureStar(id: String, paused: Boolean, hours: Int) = work { repository.update { StarredStories.configure(it, id, paused, hours) } }
     fun setSavedCollection(id: String, name: String) = work { repository.update { StarredStories.collection(it, id, name) } }
-    fun saveReadingPreferences(update: (ReadingPreferences) -> ReadingPreferences) = work {
-        repository.update { it.copy(readingPreferences = update(it.readingPreferences)) }
-    }
     fun hideItem(id: String) = work { repository.update { it.copy(hiddenIds = (it.hiddenIds + id).toList().takeLast(1000).toSet(),
         starredStories = it.starredStories.map { star -> if (star.itemId == id) star.copy(paused = true) else star }) } }
     fun rateRelevance(id: String, relevant: Boolean?) = work {
@@ -1137,20 +1140,66 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
             }
         }
     }
-    fun saveBackgroundPreferences(background: Boolean, notifications: Boolean, hours: Int, start: Int, end: Int,
-        wifi: Boolean, battery: Boolean): Job? {
-        if (_ui.value.deliverySaving) return null
-        _ui.update { it.copy(deliverySaving = true, error = null) }
-        return work {
-            try {
-                val saved = repository.update { it.copy(backgroundEnabled = background, notifications = background && notifications,
-                    refreshHours = hours, quietStartHour = start, quietEndHour = end,
-                    backgroundWifiOnly = wifi, backgroundBatteryNotLow = battery) }
-                FeedWorker.schedule(app, saved)
-                _ui.update { it.copy(notice = "saved", error = null) }
-            } finally { _ui.update { it.copy(deliverySaving = false) } }
+    // Main-thread FIFO: leaving the screen doesn't drop edits, and queued taps never write an
+    // old copy of a neighbour's field back to DataStore. A preview is not a commit receipt.
+    @androidx.annotation.MainThread
+    fun changeBackground(edit: (BackgroundSettings) -> BackgroundSettings) = enqueueBackground(edit)
+
+    fun retryBackgroundSchedule() {
+        if (_ui.value.backgroundError == "schedule") enqueueBackground({ it }, retry = true)
+    }
+
+    private fun enqueueBackground(edit: (BackgroundSettings) -> BackgroundSettings, retry: Boolean = false) {
+        val ui = _ui.value
+        val state = ui.state ?: return
+        val shown = ui.pendingBackground ?: BackgroundSettings.from(state)
+        val desired = edit(shown)
+        if (shown == desired && !retry) return
+        val start = backgroundEdits.isEmpty()
+        backgroundEdits.addLast(edit)
+        _ui.update { it.copy(pendingBackground = desired, backgroundError = null) }
+        if (!start) return
+        backgroundWriter = viewModelScope.launch {
+            while (backgroundEdits.isNotEmpty()) {
+                val change = backgroundEdits.first()
+                var committed: BackgroundSettings? = null
+                var issue: String? = null
+                try {
+                    val saved = repository.update { current ->
+                        val before = BackgroundSettings.from(current)
+                        val after = change(before)
+                        after.writeTo(current).copy(backgroundSchedulePending =
+                            current.backgroundSchedulePending || before.changesSchedule(after))
+                    }
+                    committed = BackgroundSettings.from(saved)
+                    if (saved.backgroundSchedulePending) {
+                        FeedWorker.applySchedule(app, saved)
+                        repository.update { latest ->
+                            if (BackgroundSettings.from(saved).changesSchedule(BackgroundSettings.from(latest))) latest
+                            else latest.copy(backgroundSchedulePending = false)
+                        }
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { issue = if (committed == null) "storage" else "schedule" }
+                backgroundEdits.removeFirst()
+                _ui.update { latest ->
+                    val stateNow = latest.state ?: state
+                    val base = committed ?: BackgroundSettings.from(stateNow)
+                    latest.copy(state = committed?.writeTo(stateNow) ?: stateNow,
+                        pendingBackground = if (backgroundEdits.isEmpty()) null
+                            else backgroundEdits.fold(base) { prefs, pending -> pending(prefs) },
+                        backgroundError = issue ?: latest.backgroundError.takeIf { it == "storage" })
+                }
+            }
         }
     }
+
+    private suspend fun discardBackgroundEdits() {
+        backgroundWriter?.cancelAndJoin()
+        backgroundEdits.clear()
+        _ui.update { it.copy(pendingBackground = null, backgroundError = null) }
+    }
+
     fun saveDelivery(enabled: Boolean, refreshHours: Int, dailyLimit: Int, quietStart: Int = 22, quietEnd: Int = 7): Job? {
         if (_ui.value.deliverySaving) return null
         _ui.update { it.copy(deliverySaving = true, error = null) }
@@ -2444,13 +2493,14 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
         _ui.update { it.copy(state = saved, notice = "imported", error = null) }
     }
     private suspend fun applyBackup(candidate: FeedState) {
+        discardBackgroundEdits()
         conversationSelectionGeneration++
         clearSavedConversationSelection()
         cancelConnection(); cancelRefresh(); cancelAiWork(discardSuggestionRollback = true)
         val restoredJobs = candidate.jobsBackup?.let(mebot.nguli.com.core.jobs.JobsBackup::restore)
         repository.importBackup { local ->
             val setup = Setup099Logic.contextConfirmed(local.setup099, candidate.context)
-            candidate.copy(notifications = false, personalSeedApplied = true, modules = ModuleCatalog.mergeCatalog(candidate.modules),
+            candidate.copy(notifications = false, backgroundSchedulePending = false, personalSeedApplied = true, modules = ModuleCatalog.mergeCatalog(candidate.modules),
                 items = candidate.items.map { AiSuggestedInteractions095.clear(it.copy(aiRelevance = null)) },
                 suggestionSets097 = emptyList(), personalDailySelection098 = null, jobsBackup = restoredJobs,
                 setup099 = setup, dismissedNotices = local.dismissedNotices,
@@ -2555,7 +2605,7 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
         val state = repository.current()
         val jobsBackup = mebot.nguli.com.core.jobs.JobsBackup.export(app.jobsRepository.current())
         val text = Json { prettyPrint = true; encodeDefaults = true }.encodeToString(state.copy(
-            jobsBackup = jobsBackup,
+            jobsBackup = jobsBackup, backgroundSchedulePending = false,
             items = state.items.map(AiSuggestedInteractions095::clear),
             suggestionSets097 = emptyList(), personalDailySelection098 = null,
             connection = state.connection.copy(accountId = ""), aiPauseCode = "",
@@ -2588,6 +2638,7 @@ class FeedViewModel(application: Application, private val savedStateHandle: Save
             cancelRefresh(); cancelConnection(); cancelAiWork(discardSuggestionRollback = true)
             withContext(Dispatchers.IO) { engine.clearAllCredentials() }
             apiPresence.definitive(false)
+            discardBackgroundEdits()
             repository.erase(); FeedWorker.cancel(app)
             app.jobsRepository.erase(); mebot.nguli.com.jobs.JobsAlertScheduler.cancel(app)
             mebot.nguli.com.jobs.JobsRefreshScheduler.cancel(app)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.5
+
+- Background update settings apply and save as you change them. There is no separate Save step.
+- The default News feed makes room for more publishers without overriding the sources you choose.
+
 ## 0.10.0 — 2026-11-16
 
 - Add a dedicated Jobs destination with non-AI matching, saved listings, application notes and reviewed PDF drafts.

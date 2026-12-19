@@ -213,6 +213,46 @@ class MeBotEditionUiTest {
         assertTrue(compose.onAllNodes(storyNode()).fetchSemanticsNodes().size < 13)
     }
 
+    @Test fun newsHomeAdoptsLatePublishersAtTopButKeepsTheReadingPosition() {
+        val now = System.currentTimeMillis()
+        val news = ModuleCatalog.defaults.first { it.id == "news" }.copy(enabled = true)
+        fun article(id: String, newsroom: String, score: Int, secondsOld: Int = 0) =
+            FeedItem(id, news.id, "News report $id", "A concise public report.", kind = "news",
+                sourceName = newsroom, sourceUrl = "https://$newsroom.example.org/$id", relevance = score,
+                publishedAtMillis = now - secondsOld * 1_000L, fetchedAtMillis = now)
+        val firstBatch = (1..16).map { article("p$it", "first", 80, it) }
+        ui.value = ui.value.copy(state = FeedState(modules = listOf(news), items = firstBatch,
+            timezone = "Africa/Dar_es_Salaam", readingPreferences = ReadingPreferences(autoLoadMore = false)))
+        show()
+        fun topStory() = compose.onAllNodes(storyNode()).fetchSemanticsNodes()
+            .first().config.getOrNull(SemanticsProperties.TestTag)
+        assertEquals("item-p1", topStory())
+        val later = article("later", "second", 84)
+        compose.runOnIdle { ui.value = ui.value.copy(state = ui.value.state!!.copy(items = firstBatch + later)) }
+        compose.waitForIdle()
+        assertEquals("item-later", topStory()) // Actual For You launch; no tap or refresh needed.
+        compose.onNodeWithTag("feed-new-results").assertDoesNotExist()
+        compose.onNodeWithTag("filter-news").performScrollTo().performClick()
+        assertEquals("item-later", topStory())
+        compose.runOnIdle {
+            val current = ui.value.state!!
+            ui.value = ui.value.copy(state = current.copy(items = current.items.map {
+                if (it.id == "p2") it.copy(relevance = 98) else it
+            }))
+        }
+        compose.waitForIdle()
+        assertEquals("item-p2", topStory()) // Same IDs, new ordering from relevance estimates.
+        feedNode("feed-show-more").performClick()
+        feedNode("item-p6").assertIsDisplayed()
+        val y = compose.onNodeWithTag("item-p6").getUnclippedBoundsInRoot().top
+        compose.runOnIdle {
+            val s = ui.value.state!!
+            ui.value = ui.value.copy(state = s.copy(items = s.items + article("newest", "third", 99)))
+        }
+        compose.onNodeWithTag("item-p6").assertIsDisplayed()
+        assertEquals(y.value, compose.onNodeWithTag("item-p6").getUnclippedBoundsInRoot().top.value, 1f)
+    }
+
     @Test fun filterPagesAndReadingPositionSurviveRestoreRefreshAndHiddenItems() {
         ui.value = ui.value.copy(state = pagedState(includeWeather = true))
         show()

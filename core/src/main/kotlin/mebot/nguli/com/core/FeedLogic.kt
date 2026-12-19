@@ -58,22 +58,40 @@ object FeedLogic {
 
     /** One useful item per module before repeats; freshness and source variety break the tie. */
     fun edition(state: FeedState, now: Long = System.currentTimeMillis()): List<FeedItem> =
-        editionEligible(state, now, visible(state, now))
+        editionEligible(state, now, visible(state, now), mixDefaultNews = true)
+
+    /** Bounded inputs to an existing discovery call, never a trigger for a provider request.
+     * Only apply the default News mix to feed rows that this call was already allowed to share. */
+    fun discoveryInputs(state: FeedState, module: FeedModule, candidates: List<FeedItem>, now: Long, limit: Int): List<FeedItem> {
+        val rows = candidates.filter { it.moduleId == module.id }
+        if (!RegionalDefaults.isDefaultNews(module) || state.modules.none { it == module })
+            return rows.take(limit)
+        val eligible = rows.filter { it.id !in state.hiddenIds && FreshnessPolicy094.isActive(it, now) }
+        return editionEligible(state, now, eligible, mixDefaultNews = true).take(limit)
+    }
 
     /** Filter candidates before diversity selection; retain full state for personalization evidence. */
-    internal fun editionEligible(state: FeedState, now: Long, eligible: List<FeedItem>): List<FeedItem> {
+    internal fun editionEligible(state: FeedState, now: Long, eligible: List<FeedItem>, mixDefaultNews: Boolean = false): List<FeedItem> {
         // Small editions avoid snapshot setup; measured host fixtures show its break-even above five items.
         val ranking = if (eligible.size > 10) RecommendationPolicy.prepare(state, now) else null
         val scores = eligible.associate { it.id to (ranking?.score(it) ?: RecommendationPolicy.score(state, it, now)).total }
         fun score(item: FeedItem): Int = scores.getValue(item.id)
         fun source(item: FeedItem): String = runCatching { URI(item.sourceUrl).host?.removePrefix("www.") }
             .getOrNull().orEmpty().ifBlank { item.moduleId }
-        val queues = eligible.sortedWith(
+        val ranked = eligible.sortedWith(
             compareByDescending<FeedItem> { score(it) }
                 .thenByDescending { it.publishedAtMillis.takeIf { date -> date > 0 } ?: it.fetchedAtMillis }
                 .thenBy { (it.id.hashCode().toLong() xor (state.editionSequence * 31)).and(Long.MAX_VALUE) }
                 .thenBy { it.id },
-        ).groupBy { it.moduleId }.mapValues { it.value.toMutableList() }.toMutableMap()
+        )
+        val newsId = if (mixDefaultNews) state.modules.find(RegionalDefaults::isDefaultNews)?.id else null
+        val newsById = ranked.filter { it.moduleId == newsId && it.kind == "news" && it.contentType == "article" && it.sourceUrl.isNotBlank() }
+            .associate { item -> item.id to NewsIdentity(source(item), item.sourceName.trim().lowercase(java.util.Locale.ROOT),
+                RecommendationPolicy.terms(item.title)) }
+        val seenNewsLinks = mutableSetOf<Pair<String, String>>()
+        val queues = ranked.filter { it.id !in newsById || seenNewsLinks.add(it.moduleId to canonicalUrl(it.sourceUrl)) }
+            .groupBy { it.moduleId }.mapValues { it.value.toMutableList() }.toMutableMap()
+        val recentNews = mutableMapOf<String, ArrayDeque<NewsIdentity>>()
         val result = mutableListOf<FeedItem>()
         val recentSources = ArrayDeque<String>()
         while (queues.isNotEmpty()) {
@@ -83,7 +101,22 @@ object FeedLogic {
                     val queue = queues[id].orEmpty()
                     // Stay close to the strongest result while avoiding five items from one publisher.
                     val bestScore = queue.firstOrNull()?.let(::score) ?: return@mapNotNull null
-                    queue.firstOrNull { source(it) !in recentSources && score(it) >= bestScore - 10 } ?: queue.first()
+                    val recent = recentNews[id]
+                    if (recent.isNullOrEmpty() || queue.first().id !in newsById) {
+                        queue.firstOrNull { source(it) !in recentSources && score(it) >= bestScore - 10 } ?: queue.first()
+                    } else {
+                        // Within a narrow relevance band, prefer another development and a less repeated
+                        // newsroom. Keep the highest-ranked item when no comparable alternative exists.
+                        var best = queue.first()
+                        var leastCost = Int.MAX_VALUE
+                        for (item in queue) {
+                            if (score(item) < bestScore - 12) break
+                            val cost = newsById[item.id]?.repeatCost(recent) ?: 0
+                            if (cost < leastCost) { leastCost = cost; best = item }
+                            if (cost == 0) break
+                        }
+                        best
+                    }
                 }
                 val selected = candidates.maxWithOrNull(
                     compareBy<FeedItem> { if (source(it) !in recentSources) 1 else 0 }
@@ -91,6 +124,11 @@ object FeedLogic {
                         .thenBy { it.publishedAtMillis.takeIf { date -> date > 0 } ?: it.fetchedAtMillis },
                 ) ?: break
                 result += selected
+                newsById[selected.id]?.let { identity ->
+                    val history = recentNews.getOrPut(selected.moduleId) { ArrayDeque() }
+                    history.addLast(identity)
+                    if (history.size > 4) history.removeFirst()
+                }
                 val queue = queues.getValue(selected.moduleId)
                 queue.remove(selected)
                 if (queue.isEmpty()) queues.remove(selected.moduleId)
@@ -100,6 +138,23 @@ object FeedLogic {
             }
         }
         return result
+    }
+
+    private data class NewsIdentity(val host: String, val publisher: String, val headline: Set<String>) {
+        fun repeatCost(recent: ArrayDeque<NewsIdentity>): Int {
+            var cost = 0
+            for ((index, previous) in recent.withIndex()) {
+                if (host == previous.host || (publisher.isNotEmpty() && publisher == previous.publisher))
+                    cost += 5 + index
+                // Only defer near-identical headlines, never discard another publisher's perspective.
+                if (headline.size >= 4 && previous.headline.size >= 4) {
+                    val shared = headline.count { it in previous.headline }
+                    if (shared >= 4 && 3 * shared >= 2 * (headline.size + previous.headline.size - shared))
+                        cost += 10 + index
+                }
+            }
+            return cost
+        }
     }
 
     fun merge(state: FeedState, incoming: List<FeedItem>, now: Long): FeedState {

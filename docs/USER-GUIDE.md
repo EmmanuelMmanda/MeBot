@@ -106,7 +106,7 @@ A live two-way call requires the configured MeBot voice service, separate author
 
 ## 9. Notifications and background updates
 
-Open **You → Background updates**. Turn on **Allow background updates**, choose an interval and preparation batch if offered, then set network or battery conditions. **Refresh now** starts an explicit refresh. Set **Quiet hours** to control when delivery notifications should be suppressed.
+Open **You → Background updates**. Turn on **Allow background updates**, choose an interval and preparation batch if offered, then set network or battery conditions. Changes save on this device as you make them. An invalid hour stays in the field and does not replace the last valid hour. Use Back when you are finished. **Refresh now** starts an explicit refresh. Set **Quiet hours** to control when delivery notifications should be suppressed.
 
 When Android asks for notification permission, allow it if you want MeBot notifications. If permission is off, open Android app settings and re-enable notifications. Android may defer background work because of battery optimization, device restart, network constraints, or its own schedule. Refresh timing is approximate, and the app limits notification digests to at most one per local day. Quiet hours affect delivery notifications; they do not guarantee that source checks stop.
 

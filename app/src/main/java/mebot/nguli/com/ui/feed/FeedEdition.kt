@@ -205,9 +205,19 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
         val scope=rememberCoroutineScope()
         var acceptedIds by rememberSaveable { mutableStateOf(stories.map { it.id }) }
         val hasScrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
-        val newIds=remember(stories,acceptedIds){stories.map{it.id}.filterNot{it in acceptedIds}}
-        LaunchedEffect(stories.map{it.id}) { if (acceptedIds.isEmpty()) acceptedIds=stories.map{it.id} }
-        // While reading, retain current card order. New results are appended until the reader opts in.
+        val storyIds = remember(stories) { stories.map { it.id } }
+        val newIds = remember(storyIds, acceptedIds) { storyIds - acceptedIds.toSet() }
+        val atStart by remember { derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 && !listState.isScrollInProgress
+        } }
+        val defaultNews = enabled.find(RegionalDefaults::isDefaultNews)?.id
+        val mixesNews = defaultNews != null && (filter == defaultNews ||
+            (filter == "all" && stories.any { it.moduleId == defaultNews }))
+        LaunchedEffect(storyIds, atStart, mixesNews) {
+            acceptedIds = FeedPaging.refreshOrder(storyIds, acceptedIds, mixesNews, atStart)
+        }
+        // Accept the merged ranking at the top rather than pinning whichever RSS call finished first.
+        // Once the reader scrolls, retain their position until they explicitly ask for new items.
         val presented=remember(stories,acceptedIds){FeedPaging.ordered(stories, acceptedIds)}
         val visible=remember(presented,visibleCount){presented.take(visibleCount)}
         val suggestionItem = if (filter == "today") personalTodaySelection.firstOrNull() ?: visible.firstOrNull() ?: weather
@@ -338,7 +348,7 @@ fun FeedHome(ui: FeedUiState, onItem: (String) -> Unit, onModules: () -> Unit, o
                     }
                 }
                 if (newIds.isNotEmpty()) item(key="new-ready",contentType="notice") {
-                    FilledTonalButton(onClick={acceptedIds=FeedPaging.acceptNew(stories,acceptedIds);visibleCount=maxOf(5,newIds.size.coerceAtMost(10));scope.launch{listState.scrollToItem(1)}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("feed-new-results")) {
+                    FilledTonalButton(onClick={acceptedIds=FeedPaging.acceptNew(stories,acceptedIds,mixesNews);visibleCount=maxOf(5,newIds.size.coerceAtMost(10));scope.launch{listState.scrollToItem(1)}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("feed-new-results")) {
                         Text(stringResource(R.string.feed_new_items,newIds.size))
                     }
                 }

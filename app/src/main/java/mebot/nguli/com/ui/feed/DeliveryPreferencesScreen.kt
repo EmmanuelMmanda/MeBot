@@ -19,11 +19,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import mebot.nguli.com.core.BackgroundSettings
 import mebot.nguli.com.R
 import mebot.nguli.com.feed.FeedUiState
 import mebot.nguli.com.feed.FeedViewModel
@@ -32,34 +35,33 @@ import mebot.nguli.com.ui.*
 /** Background preferences never overwrite the independent, atomic AI request allowance. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DeliveryPreferencesScreen(ui: FeedUiState, vm: FeedViewModel, onDone: () -> Unit, onConnection: (() -> Unit)? = null) {
+fun DeliveryPreferencesScreen(ui: FeedUiState, vm: FeedViewModel, onConnection: (() -> Unit)? = null) {
     val state = ui.state ?: return
     val context = LocalContext.current
-    var background by rememberSaveable { mutableStateOf(state.backgroundEnabled || state.notifications) }
-    var notifications by rememberSaveable { mutableStateOf(state.notifications) }
-    var wifi by rememberSaveable { mutableStateOf(state.backgroundWifiOnly) }
-    var battery by rememberSaveable { mutableStateOf(state.backgroundBatteryNotLow) }
-    var hours by rememberSaveable { mutableStateOf(state.refreshHours.toString()) }
-    var customHours by rememberSaveable { mutableStateOf(state.refreshHours !in listOf(1,3,6,12,24)) }
-    var start by rememberSaveable { mutableStateOf(state.quietStartHour.toString()) }
-    var end by rememberSaveable { mutableStateOf(state.quietEndHour.toString()) }
+    val prefs = ui.pendingBackground ?: BackgroundSettings.from(state)
+    val presets = listOf(1, 3, 6, 12, 24)
+    var customHours by rememberSaveable { mutableStateOf(prefs.hours !in presets) }
     var denied by rememberSaveable { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf(false) }
-    var pending by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> notifications = granted; denied = !granted }
-    val canEdit = !ui.deliverySaving
-    LaunchedEffect(state, pending, ui.deliverySaving) {
-        if (pending && !ui.deliverySaving) {
-            pending = false
-            if (ui.error == null && state.backgroundEnabled == background && state.refreshHours == hours.toIntOrNull() &&
-                state.notifications == (background && notifications) && state.backgroundWifiOnly == wifi && state.backgroundBatteryNotLow == battery &&
-                state.quietStartHour == start.toIntOrNull() && state.quietEndHour == end.toIntOrNull()) onDone()
-        }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        vm.changeBackground { it.copy(notifications = granted && it.enabled) }
     }
     ScreenContainer {
         ScreenTitle(stringResource(R.string.feed_delivery), stringResource(R.string.background_intro))
+        if (ui.backgroundError != null) {
+            Text(stringResource(if (ui.backgroundError == "schedule") R.string.background_schedule_retry
+                else R.string.background_write_retry), color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (ui.backgroundError == "schedule") TextButton(onClick = { vm.retryBackgroundSchedule() }) {
+                Text(stringResource(R.string.feed_retry))
+            }
+        } else if (ui.pendingBackground != null) {
+            Text(stringResource(R.string.delivery_saving), style = MaterialTheme.typography.bodySmall)
+        }
         AppCard {
-            SettingsToggle(stringResource(R.string.background_refresh), background, canEdit, "delivery-enabled") { background = it }
+            SettingsToggle(stringResource(R.string.background_refresh), prefs.enabled, true, "delivery-enabled") { on ->
+                vm.changeBackground { it.copy(enabled = on, notifications = on && it.notifications) }
+            }
             Text(stringResource(R.string.background_system_timing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (state.lastRefreshMillis > 0) Text(stringResource(R.string.feed_updated, relativeTime(state.lastRefreshMillis)), style = MaterialTheme.typography.labelMedium)
             OutlinedButton(onClick = vm::refresh, enabled = !ui.refreshing, modifier = Modifier.fillMaxWidth().testTag("background-refresh-now")) {
@@ -69,43 +71,44 @@ fun DeliveryPreferencesScreen(ui: FeedUiState, vm: FeedViewModel, onDone: () -> 
         AppCard {
             Text(stringResource(R.string.feed_refresh_interval), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1,3,6,12,24).forEach { n -> FilterChip(hours == n.toString() && !customHours,
-                    onClick = { hours = n.toString(); customHours = false }, enabled = canEdit,
+                presets.forEach { n -> FilterChip(prefs.hours == n && !customHours,
+                    onClick = { customHours = false; vm.changeBackground { it.copy(hours = n) } },
                     label = { Text(stringResource(R.string.delivery_interval_hours, n)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("delivery-interval-$n")) }
-                FilterChip(customHours, onClick = { customHours = true }, label = { Text(stringResource(R.string.delivery_limit_custom)) }, enabled = canEdit, modifier = Modifier.testTag("delivery-interval-custom"))
+                FilterChip(customHours, onClick = { customHours = true }, label = { Text(stringResource(R.string.delivery_limit_custom)) }, modifier = Modifier.heightIn(min = 48.dp).testTag("delivery-interval-custom"))
             }
-            if (customHours) OutlinedTextField(hours, { if (it.length <= 2 && it.all(Char::isDigit)) hours = it },
-                label = { Text(stringResource(R.string.delivery_interval_custom_label)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true, modifier = Modifier.fillMaxWidth().testTag("delivery-interval-input"), isError = error && hours.toIntOrNull() !in 1..24)
+            if (customHours) HourField(prefs.hours, 1..24, R.string.delivery_interval_custom_label,
+                Modifier.fillMaxWidth().testTag("delivery-interval-input")) { hour -> vm.changeBackground { it.copy(hours = hour) } }
             Text(stringResource(R.string.background_batches), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.background_batches_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (1..3).forEach { n -> FilterChip(state.prefetchBatches == n,
-                onClick = { vm.savePrefetchBatches(n) }, label = { Text(n.toString()) }, enabled = canEdit,
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (1..3).forEach { n -> FilterChip(prefs.batches == n,
+                onClick = { vm.changeBackground { it.copy(batches = n) } }, label = { Text(n.toString()) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("background-batches-$n")) } }
         }
         AppCard {
             Text(stringResource(R.string.background_conditions), style = MaterialTheme.typography.titleMedium)
-            SettingsToggle(stringResource(R.string.background_wifi), wifi, canEdit, "background-wifi") { wifi = it }
-            SettingsToggle(stringResource(R.string.background_battery), battery, canEdit, "background-battery") { battery = it }
+            SettingsToggle(stringResource(R.string.background_wifi), prefs.wifiOnly, true, "background-wifi") { on -> vm.changeBackground { it.copy(wifiOnly = on) } }
+            SettingsToggle(stringResource(R.string.background_battery), prefs.batteryNotLow, true, "background-battery") { on -> vm.changeBackground { it.copy(batteryNotLow = on) } }
             Text(stringResource(R.string.background_interactive_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AppCard {
-            SettingsToggle(stringResource(R.string.background_notifications), notifications, canEdit && background, "background-notifications") { checked ->
+            SettingsToggle(stringResource(R.string.background_notifications), prefs.notifications, prefs.enabled, "background-notifications") { checked ->
                 if (checked && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else { notifications = checked; denied = false }
+                else { denied = false; vm.changeBackground { it.copy(notifications = checked && it.enabled) } }
             }
             Text(stringResource(R.string.feed_delivery_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (denied) Text(stringResource(R.string.feed_permission_denied), color = MaterialTheme.colorScheme.error)
             Text(stringResource(R.string.feed_quiet_hours), style = MaterialTheme.typography.titleSmall)
             val configuration = LocalConfiguration.current
             val startField: @Composable (Modifier) -> Unit = { modifier ->
-                OutlinedTextField(start, { if (it.length <= 2 && it.all(Char::isDigit)) start = it }, label = { Text(stringResource(R.string.feed_quiet_start)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = modifier.testTag("delivery-quiet-start"))
+                HourField(prefs.quietStart, 0..23, R.string.feed_quiet_start, modifier.testTag("delivery-quiet-start")) {
+                    hour -> vm.changeBackground { it.copy(quietStart = hour) }
+                }
             }
             val endField: @Composable (Modifier) -> Unit = { modifier ->
-                OutlinedTextField(end, { if (it.length <= 2 && it.all(Char::isDigit)) end = it }, label = { Text(stringResource(R.string.feed_quiet_end)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = modifier.testTag("delivery-quiet-end"))
+                HourField(prefs.quietEnd, 0..23, R.string.feed_quiet_end, modifier.testTag("delivery-quiet-end")) {
+                    hour -> vm.changeBackground { it.copy(quietEnd = hour) }
+                }
             }
             if (configuration.screenWidthDp < 360 || configuration.fontScale > 1.15f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { startField(Modifier.fillMaxWidth()); endField(Modifier.fillMaxWidth()) }
@@ -115,21 +118,21 @@ fun DeliveryPreferencesScreen(ui: FeedUiState, vm: FeedViewModel, onDone: () -> 
         AppCard {
             Text(stringResource(R.string.reading_presentation_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.reading_presentation_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SettingsToggle(stringResource(R.string.reading_auto_more), state.readingPreferences.autoLoadMore, canEdit, "reading-auto-more") {
+            SettingsToggle(stringResource(R.string.reading_auto_more), prefs.reading.autoLoadMore, true, "reading-auto-more") {
                 val checked = it
-                vm.saveReadingPreferences { current -> current.copy(autoLoadMore = checked) }
+                vm.changeBackground { it.copy(reading = it.reading.copy(autoLoadMore = checked)) }
             }
-            SettingsToggle(stringResource(R.string.reading_activity_details), state.readingPreferences.showActivityDetails, canEdit, "reading-activity-details") {
+            SettingsToggle(stringResource(R.string.reading_activity_details), prefs.reading.showActivityDetails, true, "reading-activity-details") {
                 val checked = it
-                vm.saveReadingPreferences { current -> current.copy(showActivityDetails = checked) }
+                vm.changeBackground { it.copy(reading = it.reading.copy(showActivityDetails = checked)) }
             }
-            SettingsToggle(stringResource(R.string.reading_notification_images), state.readingPreferences.notificationImages, canEdit, "reading-notification-images") {
+            SettingsToggle(stringResource(R.string.reading_notification_images), prefs.reading.notificationImages, true, "reading-notification-images") {
                 val checked = it
-                vm.saveReadingPreferences { current -> current.copy(notificationImages = checked) }
+                vm.changeBackground { it.copy(reading = it.reading.copy(notificationImages = checked)) }
             }
-            SettingsToggle(stringResource(R.string.reading_notification_preview), state.readingPreferences.notificationPreview, canEdit, "reading-notification-preview") {
+            SettingsToggle(stringResource(R.string.reading_notification_preview), prefs.reading.notificationPreview, true, "reading-notification-preview") {
                 val checked = it
-                vm.saveReadingPreferences { current -> current.copy(notificationPreview = checked) }
+                vm.changeBackground { it.copy(reading = it.reading.copy(notificationPreview = checked)) }
             }
             Text(stringResource(R.string.reading_notification_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -141,16 +144,26 @@ fun DeliveryPreferencesScreen(ui: FeedUiState, vm: FeedViewModel, onDone: () -> 
                 }; Icon(Icons.Outlined.ChevronRight, null)
             }
         }
-        if (error) Text(stringResource(R.string.background_invalid), color = MaterialTheme.colorScheme.error)
         ui.error?.let { FeedStatus(it) }
-        Button(onClick = {
-            val h = hours.toIntOrNull(); val a = start.toIntOrNull(); val b = end.toIntOrNull()
-            error = h !in 1..24 || a !in 0..23 || b !in 0..23
-            if (!error) { pending = true; vm.saveBackgroundPreferences(background, notifications, h!!, a!!, b!!, wifi, battery) }
-        }, enabled = canEdit, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("delivery-save")) {
-            Text(stringResource(if (ui.deliverySaving) R.string.delivery_saving else R.string.save))
-        }
+
     }
+}
+
+@Composable
+private fun HourField(value: Int, range: IntRange, label: Int, modifier: Modifier, onValid: (Int) -> Unit) {
+    // Only an incomplete or invalid edit lives in the field. Valid changes go to the ViewModel
+    // at the input event, never a composable timer that Back or rotation could cancel.
+    var invalid by rememberSaveable { mutableStateOf<String?>(null) }
+    OutlinedTextField(value = invalid ?: value.toString(), onValueChange = { input ->
+        if (input.length <= 2 && input.all(Char::isDigit)) {
+            val number = input.toIntOrNull()
+            if (number != null && number in range) { invalid = null; onValid(number) }
+            else invalid = input
+        }
+    }, label = { Text(stringResource(label)) }, isError = invalid != null,
+        supportingText = if (invalid != null) ({ Text(stringResource(R.string.background_hour_range, range.first, range.last, value),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }) else null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = modifier)
 }
 
 @Composable
